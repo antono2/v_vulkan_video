@@ -2,7 +2,6 @@
 module main
 
 import antono2.vulkan as vk
-import math
 import antono2.vkmemalloc as vkmem
 import antono2.h264
 
