@@ -1,3 +1,5 @@
+// Check Visual Studio environment capture without starting Windows build tools.
+// Fixtures cover decoded and UTF-16 output, Unicode paths, and invalid x64 activation.
 module windowssetup
 
 fn utf16le(text string) string {

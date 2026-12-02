@@ -1,3 +1,5 @@
+// Exercise Windows dependency preparation through a fixture command runner.
+// Check argument and environment isolation, staging cleanup, and preservation of local module work.
 module windowssetup
 
 import os

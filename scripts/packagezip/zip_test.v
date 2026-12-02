@@ -1,3 +1,5 @@
+// Verify package ZIP round trips, checksums, and executable modes in temporary trees.
+// Malicious archive entries must be rejected before they can escape the extraction root.
 module packagezip
 
 import compress.szip
