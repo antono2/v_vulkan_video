@@ -419,11 +419,12 @@ fn (mut app VideoDecodeApp) run() {
 		// Finish the Dear ImGui frame before starting the next one. The previous
 		// loop left every frame open, which triggers ImGui's frame-sanity assert.
 		imgui.render()
-		mut clear_value := vk.ClearValue{}
-		clear_value.color.float32[0] = 0.08
-		clear_value.color.float32[1] = 0.08
-		clear_value.color.float32[2] = 0.10
-		clear_value.color.float32[3] = 1.0
+		// The supported V3 compiler needs mutable storage for pClearValues.
+		mut clear_value := vk.ClearValue{
+			color: vk.ClearColorValue{
+				float32: [f32(0.08), 0.08, 0.10, 1.0]!
+			}
+		}
 		render_pass_begin := vk.RenderPassBeginInfo{
 			renderPass:      app.render_pass
 			framebuffer:     frame.framebuffer
