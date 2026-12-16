@@ -26,6 +26,9 @@ pointer handling, with stable and strict V3 regression coverage.
 
 ## Shared Dear ImGui (default)
 
+The player uses the docking variant through its existing `antono2.imgui`
+import. The tested release is recorded in `compatibility.json`.
+
 ```sh
 v run scripts/build_linux.vsh
 ```

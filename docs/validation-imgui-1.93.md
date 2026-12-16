@@ -1,6 +1,9 @@
 # Dear ImGui 1.93 standard compatibility — 2026-10-28
 
-The player now selects `antono2.imgui@v0.4.0-standard`. This explicitly selects
+The current player uses docking by default. This record covers the earlier
+standard ImGui qualification.
+
+In this validation run, the player selected `antono2.imgui@v0.4.0-standard`. This explicitly selects
 the standard line; the player does not use docking or platform viewports.
 Other dependency and compiler pins are unchanged. Rebuild `libvimgui` from the
 matching checkout; an old docking library is not ABI-compatible with this update.
