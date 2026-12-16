@@ -29,10 +29,14 @@ Build and launch the player from this checkout:
 
 ```sh
 v run scripts/build_linux.vsh
-./v_vulkan_video
+v run .
 ```
 
-Use `./v_vulkan_video --imgui-demo` to overlay Dear ImGui's interactive demo
+For a development build with dependency diagnostics, run `./run.vsh` or
+`./run.vsh video.mp4`. It uses the V compiler on PATH and prints the repair
+command for recognized build failures.
+
+Use `v run . --imgui-demo` to overlay Dear ImGui's interactive demo
 during playback. This opt-in diagnostic exercises the UI renderer and input;
 close the demo window to return to unobstructed video. Normal playback is unchanged.
 

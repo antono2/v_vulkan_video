@@ -174,6 +174,8 @@ fn fresh_build() ! {
 fn fresh_test() ! {
 	os.setenv('VMODULES', required_env('VKVIDEO_FRESH_MODULES')!, true)
 	with_linux_library_path(['-cc', 'tcc', 'test', '.'])!
+	with_linux_library_path(['run', '.', '--help'])!
+	with_linux_library_path(['run', 'run.vsh', '--help'])!
 	with_linux_library_path(['run', loader_smoke, os.abs_path(player_name)])!
 }
 
