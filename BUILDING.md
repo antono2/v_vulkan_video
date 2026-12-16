@@ -33,8 +33,10 @@ import. The tested release is recorded in `compatibility.json`.
 v run scripts/build_linux.vsh
 ```
 
-With native dependencies installed, `v run run.vsh -- [player arguments]`
-builds and launches the Linux player in debug mode.
+With native dependencies installed, use `v run .` to build and launch the
+player. On Linux, `./run.vsh [player arguments]` builds in debug mode and
+reports repair commands for recognized dependency failures. It accepts a
+compatible installed toolchain and leaves dependency updates to the caller.
 
 | Option | Default | Use |
 | --- | --- | --- |
