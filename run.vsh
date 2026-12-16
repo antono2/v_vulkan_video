@@ -31,7 +31,7 @@ fn build_hint(output string, dependencies []string) string {
 	imgui := result.contains('cannot find -lvimgui')
 		|| result.contains('library not found for -lvimgui')
 		|| (result.contains('vimgui.lib') && result.contains('cannot open'))
-		|| (result.contains('cimgui.h') && (result.contains('not found') || result.contains('no such file')))
+		|| ((result.contains('cimgui.h') || result.contains('cimgui_impl.h') || result.contains('vimgui_variant.h')) && (result.contains('not found') || result.contains('no such file')))
 		|| (result.contains('undefined reference') && (result.contains('to `ig') || result.contains('to `imgui_impl')))
 	if imgui {
 		return 'ImGui’s native library or headers are missing or incompatible. Run `v run scripts/build_linux.vsh --skip-install` to rebuild from the installed ImGui checkout. Keep its V bindings and native library from the same revision.'
