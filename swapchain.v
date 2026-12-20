@@ -91,9 +91,7 @@ fn (mut sc Swapchain) initialize(window_p &glfw.Window, desired_format vk.Format
 }
 
 // A null image output pointer selects the count-only query.
-fn swapchain_count_only_images() &vk.Image {
-	return unsafe { &vk.Image(nil) }
-}
+const swapchain_count_only_images = unsafe { &vk.Image(nil) }
 
 fn (mut sc Swapchain) resize(extent vk.Extent2D) bool {
 	device_context := sc.app.device_context
@@ -137,7 +135,7 @@ fn (mut sc Swapchain) resize(extent vk.Extent2D) bool {
 		vk.destroy_swapchain_khr(vk_device, old_swapchain, unsafe { nil })
 	}
 	mut image_count := u32(0)
-	count_result := vk.get_swapchain_images_khr(vk_device, sc.swapchain, &image_count, swapchain_count_only_images())
+	count_result := vk.get_swapchain_images_khr(vk_device, sc.swapchain, &image_count, swapchain_count_only_images)
 	check_vk(count_result, 'Could not query swapchain image count')
 	if image_count == 0 {
 		panic('Swapchain reported no images')
