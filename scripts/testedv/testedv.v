@@ -62,10 +62,15 @@ fn compiler() !string {
 }
 
 pub fn run(script string, args []string) ! {
+	// Windows cannot replace the executable of the setup script currently running.
+	scratch := os.join_path(os.temp_dir(), 'vkvideo-tested-v-' + rand.uuid_v4())
+	os.mkdir(scratch)!
+	defer { os.rmdir_all(scratch) or {} }
+	output := os.join_path(scratch, if os.user_os() == 'windows' { 'setup.exe' } else { 'setup' })
 	mut env := os.environ()
 	env.delete('VEXE')
 	env['V_C_ERROR_BUG_REPORT_DISABLED'] = '1'
-	mut invocation := ['run', script]
+	mut invocation := ['-o', output, 'run', script]
 	invocation << args.filter(it != '--tested-v')
 	mut process := os.new_process(compiler()!)
 	defer { process.close() }
