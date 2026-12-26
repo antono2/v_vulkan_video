@@ -68,8 +68,8 @@ fn verify_release(options BuildOptions, compiler string, flags []string) ! {
 	if !help.ok || !help.detail.contains('Usage:') {
 		return error('The Windows player did not print its command-line help.\n${help.detail}')
 	}
-	gpus := probeio.run_probe_with_options(player,
-		['--list-gpus', os.join_path(options.output, sample_media)], player_probe_timeout,
+	gpus := probeio.run_probe_with_options(player, ['--list-gpus',
+		os.join_path(options.output, sample_media)], player_probe_timeout,
 		environment: env
 	)
 	if !gpus.ok || !gpus.detail.contains('Vulkan devices for H.264') {
@@ -90,7 +90,7 @@ fn build(options BuildOptions) ! {
 	}
 	println('Using V modules at ${options.modules}')
 	sdk := os.getenv('VULKAN_SDK')
-	compiler := tool('v')!
+	compiler := @VEXE
 	cmake := tool('cmake')!
 	// Every build owns a fresh CMake cache. A failed download cannot poison
 	// the next build, and an existing .build directory is never deleted.
@@ -105,9 +105,10 @@ fn build(options BuildOptions) ! {
 	os.setenv('VMODULES', options.modules, true)
 	command(cmake, ['-S', imgui, '-B', build_dir, '-A', 'x64', '-DSTATIC_BUILD=OFF',
 		'-DVIMGUI_GLFW_PROVIDER=bundled', '-DVIMGUI_GLFW_VERSION=${glfw_version}',
-		'-DVIMGUI_OUTPUT_DIR=${os.join_path(build_dir, 'output')}',
-		r'-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>', '-DCIMGUI_NO_EXPORT=OFF',
-		'-DIMGUI_FREETYPE=OFF'], options.project)!
+		'-DVIMGUI_OUTPUT_DIR=${os.join_path(build_dir,
+			'output')}',
+		r'-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>',
+		'-DCIMGUI_NO_EXPORT=OFF', '-DIMGUI_FREETYPE=OFF'], options.project)!
 	command(cmake, ['--build', build_dir, '--config', 'Release', '--parallel'], options.project)!
 	files := os.walk_ext(build_dir, '').sorted()
 	imgui_dll := native_artifact(files, 'vimgui.dll', false)!
@@ -121,10 +122,7 @@ fn build(options BuildOptions) ! {
 	os.setenv('GLFW_LIB', glfw_lib, true)
 	player := os.join_path(stage, executable_name)
 	// Avoid legacy Winsock headers before V's Winsock2 declarations.
-	mut flags := ['-cc', 'msvc', '-cflags', '/DWIN32_LEAN_AND_MEAN']
-	if options.compiler_mode == 'v3' {
-		flags << '-new-compiler'
-	}
+	flags := ['-cc', 'msvc', '-cflags', '/DWIN32_LEAN_AND_MEAN']
 	mut args := flags.clone()
 	args << ['-subsystem', 'console', '-cflags', '/MT', '-o', player, '.']
 	command(compiler, args, options.project)!

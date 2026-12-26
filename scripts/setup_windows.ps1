@@ -7,7 +7,8 @@ param(
     [string]$Compiler = 'stable',
     [switch]$Check,
     [switch]$PrepareOnly,
-    [switch]$Verify
+    [switch]$Verify,
+    [switch]$TestedV
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,6 +24,7 @@ if ($OutputDirectory) { $SetupArguments += @('--output', [IO.Path]::GetFullPath(
 if ($Check) { $SetupArguments += '--check' }
 if ($PrepareOnly) { $SetupArguments += '--prepare-only' }
 if ($Verify) { $SetupArguments += '--verify' }
+if ($TestedV) { $SetupArguments += '--tested-v' }
 $SavedModules = $env:VMODULES
 # V creates VMODULES before a script runs. Use an existing directory for
 # compiler startup so -Check leaves the requested modules directory untouched.

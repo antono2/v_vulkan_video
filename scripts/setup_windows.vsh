@@ -1,6 +1,7 @@
 // Discover Windows build prerequisites and prepare the pinned player dependencies.
 import flag
 import os
+import testedv
 import windowssetup
 
 fn run(args []string) ! {
@@ -8,6 +9,7 @@ fn run(args []string) ! {
 	mut parser := flag.new_flag_parser(args)
 	parser.application('setup_windows')
 	parser.description('Prepare the pinned player dependencies and build with the installed x64 toolchain.')
+	tested := parser.bool('tested-v', 0, false, 'use the cached tested V release')
 	modules := parser.string('modules', 0, '', 'override the V module directory')
 	output := parser.string('output', 0, '', 'override the output directory')
 	mode := parser.string('compiler', 0, 'stable', 'stable or v3')
@@ -20,6 +22,10 @@ fn run(args []string) ! {
 	}
 	if parser.finalize()!.len != 0 || mode !in ['stable', 'v3'] || (check && prepare_only) {
 		return error(parser.usage())
+	}
+	if tested && !check {
+		testedv.run(@FILE, args)!
+		return
 	}
 	windowssetup.check_prerequisites()!
 	compiler := @VEXE
@@ -40,7 +46,10 @@ fn run(args []string) ! {
 		compiler_mode: mode
 		prepare_only:  prepare_only
 		verify:        verify
-	}, compiler, env, mut runner)!
+	}, compiler, env, mut runner) or {
+		eprintln('If V is incompatible, update it with v up or rerun with --tested-v.')
+		return err
+	}
 }
 
 run(os.args[1..]) or {
