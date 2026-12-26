@@ -430,7 +430,13 @@ jobs:
           volk-revision: ${{ steps.compat.outputs.volk }}
       - name: Build Windows package
         working-directory: source/v_vulkan_video
-        run: v run scripts/build_windows.vsh --compiler ${{ matrix.compiler }} --verify
+        run: |
+          if ('${{ matrix.compiler }}' -eq 'stable') {
+            v run scripts/setup_windows.vsh --tested-v --verify
+          } else {
+            v run scripts/build_windows.vsh --compiler v3 --verify
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload Windows package
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:

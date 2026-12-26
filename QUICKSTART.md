@@ -40,13 +40,16 @@ Use `v run . --imgui-demo` to overlay Dear ImGui's interactive demo
 during playback. This opt-in diagnostic exercises the UI renderer and input;
 close the demo window to return to unobstructed video. Normal playback is unchanged.
 
-Use `v run scripts/build_linux.vsh --compiler v3` to build the full player with V3.
-Current V master builds the complete player with V3 and TinyCC on Linux, and
-the ID-7 and multislice fixtures have passed decoded-frame comparisons with
-FFmpeg on a GTX 1060. Broader V3 hardware coverage remains incomplete. Use the
-stable compiler for release builds. The V3 build uses TinyCC by default; pass
-`--cc gcc` for more detailed C diagnostics. See [build options](BUILDING.md#shared-dear-imgui-default)
-for static ImGui linkage and bundled GLFW.
+The build uses V from PATH. With current V, pass `--cc tcc` to select TinyCC.
+If your V version is incompatible, try `v up` or use the tested release:
+
+```sh
+v run scripts/build_linux.vsh --tested-v
+```
+
+The fallback requires `curl` and `unzip` to download and cache the verified
+archive. See [build options](BUILDING.md#shared-dear-imgui-default) for static
+ImGui linkage and bundled GLFW.
 
 ## Fedora
 
@@ -80,8 +83,9 @@ system tools.
 
 Pass `--check` for build-tool diagnostics, `--prepare-only` to install dependencies
 without compiling, or `--modules "D:\V modules"` to choose a separate module
-directory. Use `--compiler v3` with a compatible V3 compiler. The original
-`setup_windows.ps1` command still accepts its PowerShell flags.
+directory. Setup uses V from PATH. If your V version is incompatible, try
+`v up` or run `v run scripts/setup_windows.vsh --tested-v`. The PowerShell
+entry point accepts `-TestedV` for the same fallback.
 
 Build-tool checks do not require a GPU capable of video decoding. After building,
 check the selected video's compatibility using the packaged player:
@@ -105,10 +109,8 @@ poison the next attempt.
 
 Use the stable V compiler for release builds. A source-built V master at
 `b99970bd438a7bdcdfbe38f74d9364db801d5439` also passed the Windows V3/MSVC
-build, software tests, help, GPU enumeration and package verification. To
-exercise V3 with that compiler, run `v run scripts/build_windows.vsh --compiler v3`
-from an x64 Visual Studio developer PowerShell in the source bundle. CI checks
-both stable and pinned V3 packages. Windows hardware decoding remains unverified.
+build, software tests, help, GPU enumeration and package verification. CI checks
+both stable and current V packages. Windows hardware decoding remains unverified.
 
 ## macOS
 

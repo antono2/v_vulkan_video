@@ -91,9 +91,7 @@ fn test_player(profile string) ! {
 	mut flags := match profile {
 		'shared' { ['-cc', 'gcc'] }
 		'static' { ['-d', 'imgui_static', '-cc', 'gcc'] }
-		'v3' { ['-new-compiler', '-cc', 'tcc'] }
-		// Moving V uses V3 by default; the pinned snapshot still requires its flag.
-		'master' { ['-cc', 'tcc'] }
+		'v3', 'master' { ['-cc', 'tcc'] }
 		else { return error('Unknown Linux player profile: ${profile}.') }
 	}
 
