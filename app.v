@@ -408,7 +408,7 @@ fn (mut app VideoDecodeApp) run() {
 
 		// Record and submit the next Vulkan Video decode operation. The player
 		// signals its event once the decoded frame is ready for graphics work.
-		app.video_player.update(frame.command_buffer, time_elapsed_ns)
+		app.video_player.update(time_elapsed_ns)
 		output_view := app.video_player.current_output_view()
 		mut image_info := vk.DescriptorImageInfo{
 			imageView:   output_view

@@ -70,12 +70,13 @@ mut:
 	decode_output_state       DPBResourceState
 	playback_timeline         PlaybackTimeline
 	current_upload_index      int
+	copy_to_decode            vk.Semaphore
+	copy_pending              bool
 	graphics_command_pool     vk.CommandPool = unsafe { nil }
 	video_command_pool        vk.CommandPool = unsafe { nil }
 pub mut:
 	app                  &VideoDecodeApp = unsafe { nil }
 	decoder              shared Decoder
-	event_video_player   vk.Event
 	command_buffer_infos []CommandBufferInfo
 }
 
@@ -84,8 +85,6 @@ pub mut:
 	properties                 DecoderQueryProperties
 	settings                   DecoderSettings
 	video_data                 DecoderVideoFileProperties
-	gpu_bitstream_buffer       vk.Buffer = unsafe { nil }
-	gpu_bitstream_allocation   vkmem.AllocationInfo
 	session_memory_allocations []vk.DeviceMemory
 	video_session              vk.VideoSessionKHR           = unsafe { nil }
 	video_session_parameters   vk.VideoSessionParametersKHR = unsafe { nil }
@@ -109,7 +108,8 @@ pub mut:
 struct DecoderVideoMemoryFrameInfo {
 pub mut:
 	data_frame_info                           &DecoderVideoDataFrameInfo
-	gpu_bitstream_offset                      u64
+	gpu_bitstream_buffer                      vk.Buffer
+	gpu_bitstream_allocation                  vkmem.AllocationInfo
 	gpu_bitstream_capacity                    u64
 	gpu_bitstream_size                        u64
 	gpu_bitstream_slice_mapped_memory_address &u8
@@ -119,7 +119,6 @@ pub mut:
 struct VideoPlayerDecodeStreamFrame {
 pub mut:
 	gpu_bitstream_capacity                    u64
-	gpu_bitstream_offset                      u64
 	gpu_bitstream_size                        u64
 	gpu_bitstream_slice_mapped_memory_address byteptr
 	slice_offsets                             []u32
@@ -545,7 +544,7 @@ pub mut:
 struct DecoderVideoDecodeOperation {
 pub mut:
 	flags               u32
-	stream_offset       u64
+	stream_buffer       vk.Buffer
 	stream_size         u64
 	frame_type          DecoderFrameType = DecoderFrameType.e_intra
 	reference_priority  u32
@@ -632,7 +631,6 @@ fn (mut vp VideoPlayer) initialize(mut app VideoDecodeApp) {
 		for i, frame in vp.decoder.info.memory_frames {
 			vp.video_frames[i] = VideoPlayerDecodeStreamFrame{
 				gpu_bitstream_capacity:                    frame.gpu_bitstream_capacity
-				gpu_bitstream_offset:                      frame.gpu_bitstream_offset
 				gpu_bitstream_size:                        frame.gpu_bitstream_size
 				gpu_bitstream_slice_mapped_memory_address: byteptr(frame.gpu_bitstream_slice_mapped_memory_address)
 			}
@@ -688,9 +686,6 @@ fn (mut vp VideoPlayer) initialize(mut app VideoDecodeApp) {
 		res = vk.create_semaphore(vk_device, &semaphore_ci, unsafe { nil }, &info.sem_video_to_gfx)
 		check_vk(res, 'Could not create video-to-graphics semaphore')
 	}
-	event_ci := vk.EventCreateInfo{}
-	res = vk.create_event(vk_device, &event_ci, unsafe { nil }, &vp.event_video_player)
-	check_vk(res, 'Could not create video-player event')
 	output_texture_count := vp.presentation_buffer_count + vp.command_buffer_infos.len + 2
 	if output_texture_count > max_texture_count {
 		panic('Video requires ${output_texture_count} presentation images, but the player supports at most ${max_texture_count}')
@@ -704,6 +699,8 @@ fn (mut vp VideoPlayer) initialize(mut app VideoDecodeApp) {
 	for _ in 0 .. output_texture_count {
 		vp.create_output_image()
 	}
+	check_vk(vk.create_semaphore(vk_device, &vk.SemaphoreCreateInfo{}, unsafe { nil },
+		&vp.copy_to_decode), 'Could not create copy completion semaphore')
 	vp.initialize_frame_readback()
 	println('Presentation queue: ${vp.presentation_buffer_count} reorder images, ${output_texture_count} images total')
 	if !vp.decoder.properties.dpb_and_output_coincide {
@@ -775,10 +772,6 @@ fn (mut vp VideoPlayer) shutdown() {
 		vk.destroy_command_pool(vk_device, vp.video_command_pool, unsafe { nil })
 		vp.video_command_pool = unsafe { nil }
 	}
-	if !isnil(vp.event_video_player) {
-		vk.destroy_event(vk_device, vp.event_video_player, unsafe { nil })
-		vp.event_video_player = unsafe { nil }
-	}
 	for mut frame in vp.video_frames {
 		if !isnil(frame.in_flight_fence) {
 			vk.destroy_fence(vk_device, frame.in_flight_fence, unsafe { nil })
@@ -786,6 +779,7 @@ fn (mut vp VideoPlayer) shutdown() {
 		}
 	}
 	vp.release_frame_readback()
+	vk.destroy_semaphore(vk_device, vp.copy_to_decode, unsafe { nil })
 	lock vp.decoder {
 		for mut output in vp.output_textures {
 			if !isnil(output.texture.view) {
@@ -823,12 +817,14 @@ fn (mut vp VideoPlayer) shutdown() {
 			}
 			_ = vp.app.device_context.memory_allocator.release(mut dpb.allocation_info)
 		}
-		if !isnil(vp.decoder.gpu_bitstream_buffer) {
-			vp.app.device_context.memory_allocator.unmap(mut vp.decoder.gpu_bitstream_allocation)
-			vk.destroy_buffer(vk_device, vp.decoder.gpu_bitstream_buffer, unsafe { nil })
-			vp.decoder.gpu_bitstream_buffer = unsafe { nil }
+		for mut frame in vp.decoder.info.memory_frames {
+			if !isnil(frame.gpu_bitstream_buffer) {
+				vp.app.device_context.memory_allocator.unmap(mut frame.gpu_bitstream_allocation)
+				vk.destroy_buffer(vk_device, frame.gpu_bitstream_buffer, unsafe { nil })
+				frame.gpu_bitstream_buffer = unsafe { nil }
+			}
+			_ = vp.app.device_context.memory_allocator.release(mut frame.gpu_bitstream_allocation)
 		}
-		_ = vp.app.device_context.memory_allocator.release(mut vp.decoder.gpu_bitstream_allocation)
 		if !isnil(vp.decoder.video_session_parameters) {
 			vk.destroy_video_session_parameters_khr(vk_device, vp.decoder.video_session_parameters,
 				unsafe { nil })
@@ -908,7 +904,7 @@ fn (mut vp VideoPlayer) create_output_image() {
 
 fn (mut vp VideoPlayer) create_decode_output_image() {
 	mut dev_ctx := vp.app.device_context
-	image_ci := vk.ImageCreateInfo{
+	mut image_ci := vk.ImageCreateInfo{
 		pNext:                 &vp.decoder.settings.profile_list_info
 		flags:                 0
 		imageType:             ._2d
@@ -927,6 +923,12 @@ fn (mut vp VideoPlayer) create_decode_output_image() {
 		queueFamilyIndexCount: 0
 		pQueueFamilyIndices:   unsafe { nil }
 		initialLayout:         .undefined
+	}
+	queue_families := [dev_ctx.get_decoder_queue_family_index(), dev_ctx.graphics_family]!
+	if queue_families[0] != queue_families[1] {
+		image_ci.sharingMode = .concurrent
+		image_ci.queueFamilyIndexCount = 2
+		image_ci.pQueueFamilyIndices = unsafe { &queue_families[0] }
 	}
 	mut result := vp.app.device_context.memory_allocator.create_image_with_options(&image_ci, vkmem.AllocationOptions{
 		usage: .gpu_only

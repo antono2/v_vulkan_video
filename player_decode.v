@@ -5,7 +5,7 @@ import antono2.vulkan as vk
 import os
 import antono2.h264
 
-fn (mut vp VideoPlayer) update_decode_video() ! {
+fn (mut vp VideoPlayer) update_decode_video() !int {
 	dev_ctx := vp.app.device_context
 	if vp.output_textures_free.len == 0 {
 		return error('presentation queue has no reusable output image')
@@ -19,18 +19,11 @@ fn (mut vp VideoPlayer) update_decode_video() ! {
 		}
 	}
 	command_buffer_info := vp.command_buffer_infos[dev_ctx.swapchain.get_current_index()]
-	mut begin_command_buffer := vk.CommandBufferBeginInfo{}
-	vk.reset_command_buffer(command_buffer_info.graphics_command_buffer, 0)
-	vk.begin_command_buffer(command_buffer_info.graphics_command_buffer, &begin_command_buffer)
-	if vp.is_stopped {
-		vk.cmd_set_event(command_buffer_info.graphics_command_buffer, vp.event_video_player,
-			vk.PipelineStageFlags(vk.PipelineStageFlagBits.all_commands))
-		return
-	}
-
+	begin_command_buffer := vk.CommandBufferBeginInfo{}
 	video_command_buffer := command_buffer_info.video_command_buffer
-	vk.reset_command_buffer(video_command_buffer, 0)
-	vk.begin_command_buffer(video_command_buffer, &begin_command_buffer)
+	check_vk(vk.reset_command_buffer(video_command_buffer, 0), 'Could not reset video command buffer')
+	check_vk(vk.begin_command_buffer(video_command_buffer, &begin_command_buffer),
+		'Could not begin video command buffer')
 
 	mut frame_info := vp.decoder.video_data.frame_infos[vp.current_frame]
 	mut slice_header := &h264.SliceHeader(unsafe { nil })
@@ -58,7 +51,17 @@ fn (mut vp VideoPlayer) update_decode_video() ! {
 	mut decode_ope := DecoderVideoDecodeOperation{}
 	if vp.current_frame == 0
 		|| has_flag[VideoPlayerFlags](vp.flags, VideoPlayerFlags.e_decoder_reset) {
-		decode_ope.flags = u32(DecoderVideoDecodeOperationFlags.e_session_reset)
+		// The separate reset submission must wait for the last graphics copy
+		// before touching the session's decoded picture buffer.
+		if vp.copy_pending {
+			copy_fence := vp.video_frames[vp.current_upload_index].in_flight_fence
+			check_vk(vk.wait_for_fences(dev_ctx.vk_device, 1, &copy_fence, vk._true, max_u64),
+				'Could not wait for the previous graphics copy before video reset')
+		}
+		vp.reset_video_session(video_command_buffer)
+		check_vk(vk.reset_command_buffer(video_command_buffer, 0), 'Could not reset video command buffer')
+		check_vk(vk.begin_command_buffer(video_command_buffer, &begin_command_buffer),
+			'Could not begin video command buffer')
 		vp.flags &= ~u32(VideoPlayerFlags.e_decoder_reset)
 	}
 
@@ -98,12 +101,12 @@ fn (mut vp VideoPlayer) update_decode_video() ! {
 	vp.write_video_frame(mut use_frame)!
 	mut flush_result := vk.Result.error_unknown
 	lock vp.decoder {
-		flush_result = vp.app.device_context.memory_allocator.flush_range(vp.decoder.gpu_bitstream_allocation,
-			use_frame.gpu_bitstream_offset, use_frame.gpu_bitstream_size)
+		flush_result = vp.app.device_context.memory_allocator.flush_range(vp.decoder.info.memory_frames[use_frame_index].gpu_bitstream_allocation,
+			0, use_frame.gpu_bitstream_size)
 	}
 	check_vk(flush_result, 'Could not flush the Vulkan Video bitstream buffer')
 
-	decode_ope.stream_offset = use_frame.gpu_bitstream_offset
+	decode_ope.stream_buffer = vp.decoder.info.memory_frames[use_frame_index].gpu_bitstream_buffer
 	decode_ope.stream_size = use_frame.gpu_bitstream_size
 	decode_ope.poc[0] = frame_info.top_field_order_cnt
 	decode_ope.poc[1] = frame_info.bottom_field_order_cnt
@@ -130,8 +133,9 @@ fn (mut vp VideoPlayer) update_decode_video() ! {
 		&& slice_header.drpm.adaptive_ref_pic_marking_mode_flag != 0 {
 		for i in 0 .. slice_header.drpm.memory_management_control_operation.len {
 			op := slice_header.drpm.memory_management_control_operation[i]
-			if op == 0 { break
-			 }
+			if op == 0 {
+				break
+			}
 			if op == 6 {
 				decode_ope.current_long_term = true
 				decode_ope.current_long_index = int(slice_header.drpm.long_term_frame_idx[i])
@@ -150,7 +154,6 @@ fn (mut vp VideoPlayer) update_decode_video() ! {
 
 	vp.video_decode_pre_barrier(video_command_buffer)
 	vp.video_decode_core(&decode_ope, video_command_buffer)
-	vp.copy_decoded_frame_to_output(video_command_buffer, output_index)
 	vp.output_textures[output_index].display_order = frame_info.display_order
 	vp.output_textures[output_index].duration_ns = frame_info.duration_ns
 	vp.output_textures_ready << output_index
@@ -160,9 +163,8 @@ fn (mut vp VideoPlayer) update_decode_video() ! {
 	// previous DPB when the Vulkan command was recorded.
 	vp.dpb.mark_after_decode(slice_header,
 		frame_info.nal_unit_type == u8(h264.NAL_UNIT_TYPE.coded_slice_idr),
-		frame_info.reference_priority > 0, int(vp.decoder.video_data.max_reference_pictures), int(u32(1) << (
-		sps.log2_max_frame_num_minus4 + 4)))!
-	vk.end_command_buffer(video_command_buffer)
+		frame_info.reference_priority > 0, int(vp.decoder.video_data.max_reference_pictures), int(u32(1) << (sps.log2_max_frame_num_minus4 + 4)))!
+	check_vk(vk.end_command_buffer(video_command_buffer), 'Could not end video command buffer')
 	mut frame_count := 0
 	rlock vp.decoder {
 		frame_count = vp.decoder.video_data.frame_infos.len
@@ -175,36 +177,10 @@ fn (mut vp VideoPlayer) update_decode_video() ! {
 		vp.decode_finished = true
 	}
 
-	// The graphics command buffer waits on the decode semaphore before this
-	// transition, making the copied output safe for fragment sampling.
-	mut output_barrier := vk.ImageMemoryBarrier2{
-		srcStageMask:     vk.pipeline_stage_2_transfer_bit
-		srcAccessMask:    vk.access_2_transfer_write_bit
-		dstStageMask:     vk.pipeline_stage_2_fragment_shader_bit
-		dstAccessMask:    vk.access_2_shader_read_bit
-		oldLayout:        .transfer_dst_optimal
-		newLayout:        .shader_read_only_optimal
-		image:            vp.output_textures[output_index].texture.image
-		subresourceRange: vk.ImageSubresourceRange{
-			aspectMask: vk.ImageAspectFlags(vk.ImageAspectFlagBits.color)
-			levelCount: 1
-			layerCount: 1
-		}
-	}
-	output_dependency := vk.DependencyInfo{
-		imageMemoryBarrierCount: 1
-		pImageMemoryBarriers:    &output_barrier
-	}
-	vk.cmd_pipeline_barrier2(command_buffer_info.graphics_command_buffer, &output_dependency)
-	vp.output_textures[output_index].layout = .shader_read_only_optimal
-
-	// Signal the application command buffer after the decode queue completes.
-	vk.cmd_set_event(command_buffer_info.graphics_command_buffer, vp.event_video_player,
-		vk.PipelineStageFlags(vk.PipelineStageFlagBits.all_commands))
+	return output_index
 }
 
 fn (mut vp VideoPlayer) copy_decoded_frame_to_output(command_buffer vk.CommandBuffer, output_index int) {
-	decode_family := vp.app.device_context.get_decoder_queue_family_index()
 	mut output := &vp.output_textures[output_index]
 	coincide := vp.decoder.properties.dpb_and_output_coincide
 	mut source_image := vp.dpb.image[vp.dpb.current_slot].image
@@ -217,14 +193,15 @@ fn (mut vp VideoPlayer) copy_decoded_frame_to_output(command_buffer vk.CommandBu
 	}
 	mut barriers := [
 		vk.ImageMemoryBarrier2{
-			srcStageMask:        vk.pipeline_stage_2_video_decode_bit_khr
-			srcAccessMask:       source_state.flag
+			// The decode-to-graphics semaphore supplies the source scope.
+			srcStageMask:        vk.pipeline_stage_2_none
+			srcAccessMask:       vk.access_2_none
 			dstStageMask:        vk.pipeline_stage_2_transfer_bit
 			dstAccessMask:       vk.access_2_transfer_read_bit
 			oldLayout:           source_state.layout
 			newLayout:           .transfer_src_optimal
-			srcQueueFamilyIndex: decode_family
-			dstQueueFamilyIndex: decode_family
+			srcQueueFamilyIndex: vk.queue_family_ignored
+			dstQueueFamilyIndex: vk.queue_family_ignored
 			image:               source_image
 			subresourceRange:    vk.ImageSubresourceRange{
 				aspectMask: vk.ImageAspectFlags(vk.ImageAspectFlagBits.color)
@@ -233,7 +210,7 @@ fn (mut vp VideoPlayer) copy_decoded_frame_to_output(command_buffer vk.CommandBu
 			}
 		},
 		vk.ImageMemoryBarrier2{
-			srcStageMask:        vk.pipeline_stage_2_transfer_bit
+			srcStageMask:        vk.pipeline_stage_2_fragment_shader_bit
 			dstStageMask:        vk.pipeline_stage_2_transfer_bit
 			dstAccessMask:       vk.access_2_transfer_write_bit
 			oldLayout:           if output.is_new {
@@ -242,8 +219,8 @@ fn (mut vp VideoPlayer) copy_decoded_frame_to_output(command_buffer vk.CommandBu
 				output.layout
 			}
 			newLayout:           .transfer_dst_optimal
-			srcQueueFamilyIndex: decode_family
-			dstQueueFamilyIndex: decode_family
+			srcQueueFamilyIndex: vk.queue_family_ignored
+			dstQueueFamilyIndex: vk.queue_family_ignored
 			image:               output.texture.image
 			subresourceRange:    vk.ImageSubresourceRange{
 				aspectMask: vk.ImageAspectFlags(vk.ImageAspectFlagBits.color)
@@ -301,19 +278,20 @@ fn (mut vp VideoPlayer) copy_decoded_frame_to_output(command_buffer vk.CommandBu
 		pRegions:       regions.data
 	}
 	vk.cmd_copy_image2(command_buffer, &copy_info)
-	vp.record_frame_readback(command_buffer, source_image)
+	vp.record_frame_readback(command_buffer, source_image, output.display_order)
 	output.layout = .transfer_dst_optimal
 	output.is_new = false
 
 	post_barrier := vk.ImageMemoryBarrier2{
 		srcStageMask:        vk.pipeline_stage_2_transfer_bit
 		srcAccessMask:       vk.access_2_transfer_read_bit
-		dstStageMask:        vk.pipeline_stage_2_video_decode_bit_khr
-		dstAccessMask:       vk.access_2_video_decode_read_bit_khr
+		// The graphics-to-decode semaphore supplies the destination scope.
+		dstStageMask:        vk.pipeline_stage_2_none
+		dstAccessMask:       vk.access_2_none
 		oldLayout:           .transfer_src_optimal
 		newLayout:           source_restore_layout
-		srcQueueFamilyIndex: decode_family
-		dstQueueFamilyIndex: decode_family
+		srcQueueFamilyIndex: vk.queue_family_ignored
+		dstQueueFamilyIndex: vk.queue_family_ignored
 		image:               source_image
 		subresourceRange:    vk.ImageSubresourceRange{
 			aspectMask: vk.ImageAspectFlags(vk.ImageAspectFlagBits.color)
@@ -321,40 +299,36 @@ fn (mut vp VideoPlayer) copy_decoded_frame_to_output(command_buffer vk.CommandBu
 			layerCount: 1
 		}
 	}
-	mut post_barriers := [post_barrier]
-	if !coincide {
-		post_barriers << vk.ImageMemoryBarrier2{
-			srcStageMask:        vk.pipeline_stage_2_video_decode_bit_khr
-			srcAccessMask:       vk.access_2_video_decode_write_bit_khr
-			dstStageMask:        vk.pipeline_stage_2_video_decode_bit_khr
-			dstAccessMask:       vk.access_2_video_decode_read_bit_khr
-			oldLayout:           .video_decode_dpb_khr
-			newLayout:           .video_decode_dpb_khr
-			srcQueueFamilyIndex: decode_family
-			dstQueueFamilyIndex: decode_family
-			image:               vp.dpb.image[vp.dpb.current_slot].image
-			subresourceRange:    vk.ImageSubresourceRange{
-				aspectMask: vk.ImageAspectFlags(vk.ImageAspectFlagBits.color)
-				levelCount: 1
-				layerCount: 1
-			}
-		}
-	}
 	post_dependency := vk.DependencyInfo{
-		imageMemoryBarrierCount: u32(post_barriers.len)
-		pImageMemoryBarriers:    post_barriers.data
+		imageMemoryBarrierCount: 1
+		pImageMemoryBarriers:    &post_barrier
 	}
 	vk.cmd_pipeline_barrier2(command_buffer, &post_dependency)
 	source_state.layout = source_restore_layout
-	source_state.flag = if coincide {
-		vk.access_2_video_decode_read_bit_khr
-	} else {
-		vk.access_2_video_decode_write_bit_khr
+	source_state.flag = vk.access_2_none
+
+	// The graphics command buffer waits on the decode semaphore before this
+	// transition, making the copied output safe for fragment sampling.
+	mut output_barrier := vk.ImageMemoryBarrier2{
+		srcStageMask:     vk.pipeline_stage_2_transfer_bit
+		srcAccessMask:    vk.access_2_transfer_write_bit
+		dstStageMask:     vk.pipeline_stage_2_fragment_shader_bit
+		dstAccessMask:    vk.access_2_shader_read_bit
+		oldLayout:        .transfer_dst_optimal
+		newLayout:        .shader_read_only_optimal
+		image:            vp.output_textures[output_index].texture.image
+		subresourceRange: vk.ImageSubresourceRange{
+			aspectMask: vk.ImageAspectFlags(vk.ImageAspectFlagBits.color)
+			levelCount: 1
+			layerCount: 1
+		}
 	}
-	if !coincide {
-		vp.dpb.resource_state[vp.dpb.current_slot].layout = .video_decode_dpb_khr
-		vp.dpb.resource_state[vp.dpb.current_slot].flag = vk.access_2_video_decode_read_bit_khr
+	output_dependency := vk.DependencyInfo{
+		imageMemoryBarrierCount: 1
+		pImageMemoryBarriers:    &output_barrier
 	}
+	vk.cmd_pipeline_barrier2(command_buffer, &output_dependency)
+	vp.output_textures[output_index].layout = .shader_read_only_optimal
 }
 
 fn (mut vp VideoPlayer) video_decode_pre_barrier(video_command_buffer vk.CommandBuffer) {
@@ -387,7 +361,7 @@ fn (mut vp VideoPlayer) video_decode_pre_barrier(video_command_buffer vk.Command
 	}
 	if !vp.decoder.properties.dpb_and_output_coincide
 		&& (vp.decode_output_state.layout != .video_decode_dst_khr
-		|| vp.decode_output_state.flag != vk.access_2_video_decode_write_bit_khr) {
+			|| vp.decode_output_state.flag != vk.access_2_video_decode_write_bit_khr) {
 		output_barrier := vk.ImageMemoryBarrier2{
 			srcStageMask:        vk.pipeline_stage_2_all_commands_bit
 			srcAccessMask:       vp.decode_output_state.flag
@@ -435,13 +409,22 @@ fn (mut vp VideoPlayer) video_decode_pre_barrier(video_command_buffer vk.Command
 			ref_state.flag = barrier.dstAccessMask
 		}
 	}
-	if image_barriers.len > 0 {
-		dependency := vk.DependencyInfo{
-			imageMemoryBarrierCount: u32(image_barriers.len)
-			pImageMemoryBarriers:    image_barriers.data
-		}
-		vk.cmd_pipeline_barrier2(video_command_buffer, &dependency)
+	// Reference reads and slot reuse also need ordering between successive
+	// decode submissions when a picture stays in the same DPB layout.
+	decode_access := vk.access_2_video_decode_read_bit_khr | vk.access_2_video_decode_write_bit_khr
+	dpb_barrier := vk.MemoryBarrier2{
+		srcStageMask:  vk.pipeline_stage_2_video_decode_bit_khr
+		srcAccessMask: decode_access
+		dstStageMask:  vk.pipeline_stage_2_video_decode_bit_khr
+		dstAccessMask: decode_access
 	}
+	dependency := vk.DependencyInfo{
+		memoryBarrierCount:      1
+		pMemoryBarriers:         &dpb_barrier
+		imageMemoryBarrierCount: u32(image_barriers.len)
+		pImageMemoryBarriers:    image_barriers.data
+	}
+	vk.cmd_pipeline_barrier2(video_command_buffer, &dependency)
 }
 
 fn (mut vp VideoPlayer) video_decode_core(operation &DecoderVideoDecodeOperation, command_buffer vk.CommandBuffer) {
@@ -510,6 +493,7 @@ fn (mut vp VideoPlayer) video_decode_core(operation &DecoderVideoDecodeOperation
 	}
 	active_slots[operation.dpb_reference_count] = slot_infos[operation.current_dpb]
 	active_slots[operation.dpb_reference_count].slotIndex = -1
+	active_slots[operation.dpb_reference_count].pNext = unsafe { nil }
 	begin_info := vk.VideoBeginCodingInfoKHR{
 		videoSession:           vp.decoder.video_session
 		videoSessionParameters: vp.decoder.video_session_parameters
@@ -517,13 +501,6 @@ fn (mut vp VideoPlayer) video_decode_core(operation &DecoderVideoDecodeOperation
 		pReferenceSlots:        unsafe { &active_slots[0] }
 	}
 	vk.cmd_begin_video_coding_khr(command_buffer, &begin_info)
-	if (operation.flags & u32(DecoderVideoDecodeOperationFlags.e_session_reset)) != 0 {
-		control_info := vk.VideoCodingControlInfoKHR{
-			flags: vk.VideoCodingControlFlagsKHR(vk.VideoCodingControlFlagBitsKHR.reset)
-		}
-		vk.cmd_control_video_coding_khr(command_buffer, &control_info)
-	}
-
 	mut h264_picture := vk.VideoDecodeH264PictureInfoKHR{
 		pStdPictureInfo: &std_picture
 		sliceCount:      operation.slice_count
@@ -543,8 +520,8 @@ fn (mut vp VideoPlayer) video_decode_core(operation &DecoderVideoDecodeOperation
 	}
 	mut decode_info := vk.VideoDecodeInfoKHR{
 		pNext:               &h264_picture
-		srcBuffer:           vp.decoder.gpu_bitstream_buffer
-		srcBufferOffset:     operation.stream_offset
+		srcBuffer:           operation.stream_buffer
+		srcBufferOffset:     0
 		srcBufferRange:      operation.stream_size
 		dstPictureResource:  dst_picture
 		pSetupReferenceSlot: unsafe { &slot_infos[operation.current_dpb] }
@@ -689,4 +666,26 @@ fn (d Decoder) get_pps() byteptr {
 
 fn (d Decoder) get_sps() byteptr {
 	return d.video_data.sps_bytes.data
+}
+
+fn (vp &VideoPlayer) reset_video_session(command_buffer vk.CommandBuffer) {
+	begin_info := vk.VideoBeginCodingInfoKHR{
+		videoSession:           vp.decoder.video_session
+		videoSessionParameters: vp.decoder.video_session_parameters
+	}
+	vk.cmd_begin_video_coding_khr(command_buffer, &begin_info)
+	control_info := vk.VideoCodingControlInfoKHR{
+		flags: vk.VideoCodingControlFlagsKHR(vk.VideoCodingControlFlagBitsKHR.reset)
+	}
+	vk.cmd_control_video_coding_khr(command_buffer, &control_info)
+	vk.cmd_end_video_coding_khr(command_buffer, &vk.VideoEndCodingInfoKHR{})
+	check_vk(vk.end_command_buffer(command_buffer), 'Could not end video session reset command buffer')
+	mut reset_command := command_buffer
+	submit := vk.SubmitInfo{
+		commandBufferCount: 1
+		pCommandBuffers:    &reset_command
+	}
+	queue := vp.app.device_context.get_queue(.video_decode)
+	check_vk(vk.queue_submit(queue, 1, &submit, unsafe { nil }), 'Could not submit video session reset')
+	check_vk(vk.queue_wait_idle(queue), 'Could not wait for video session reset')
 }

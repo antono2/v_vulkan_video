@@ -2,6 +2,7 @@
 module main
 
 import antono2.vulkan as vk
+import os
 import antono2.vkmemalloc as vkmem
 import antono2.glfw
 import math
@@ -229,8 +230,9 @@ fn (mut ctx DeviceContext) initialize_device(use_gpu_index u32, h264_profile_idc
 		}
 	}
 
-	mut active_device_extensions := [vk.khr_swapchain_extension_name, vk.khr_video_queue_extension_name,
-		vk.khr_video_decode_queue_extension_name, vk.khr_video_decode_h264_extension_name]
+	mut active_device_extensions := [vk.khr_swapchain_extension_name,
+		vk.khr_video_queue_extension_name, vk.khr_video_decode_queue_extension_name,
+		vk.khr_video_decode_h264_extension_name]
 	memory_budget_supported := vkmem.supports_memory_budget(gpu)
 	if memory_budget_supported {
 		active_device_extensions << vk.ext_memory_budget_extension_name
@@ -436,15 +438,13 @@ fn (ctx DeviceContext) h264_decode_gpu_diagnostics_for_output_mode(requirements 
 		} else if !gpu_supports_h264_profile(gpu, requirements.profile_idc) {
 			diagnostics << '${name}: H.264 ${h264_profile_name(requirements.profile_idc)} Profile, 8-bit 4:2:0 progressive decode is not supported'
 		} else if !gpu_supports_h264_output_mode(gpu, requirements.profile_idc, output_mode) {
-			diagnostics << '${name}: requested ${decode_output_mode_name(output_mode)} DPB/output mode is unavailable; supports ${gpu_h264_output_mode_names(gpu,
-				requirements.profile_idc)}'
+			diagnostics << '${name}: requested ${decode_output_mode_name(output_mode)} DPB/output mode is unavailable; supports ${gpu_h264_output_mode_names(gpu, requirements.profile_idc)}'
 		} else if !device_has_required_queues(ctx, gpu) {
 			diagnostics << '${name}: required extensions/profile exist, but no compatible graphics, presentation and decode queue combination was found'
 		} else if gpu_h264_stream_issue(gpu, requirements, output_mode) != '' {
 			diagnostics << '${name}: ${gpu_h264_stream_issue(gpu, requirements, output_mode)}'
 		} else {
-			diagnostics << '${name}: compatible (DPB/output: ${gpu_h264_output_mode_names(gpu,
-				requirements.profile_idc)})'
+			diagnostics << '${name}: compatible (DPB/output: ${gpu_h264_output_mode_names(gpu, requirements.profile_idc)})'
 		}
 	}
 	return diagnostics
@@ -499,9 +499,9 @@ fn device_has_required_queues(ctx &DeviceContext, gpu vk.PhysicalDevice) bool {
 			&supports_present)
 		has_graphics_and_present = has_graphics_and_present
 			|| ((queue.queueFlags & vk.QueueFlags(vk.QueueFlagBits.graphics)) != 0
-			&& supports_present == vk._true)
+				&& supports_present == vk._true)
 		has_h264_decode = has_h264_decode
-			|| ((queue.queueFlags & vk.QueueFlags(vk.QueueFlagBits.video_decode)) != 0&& (video_props[i].videoCodecOperations & vk.VideoCodecOperationFlagsKHR(vk.VideoCodecOperationFlagBitsKHR.decode_h264)) != 0)
+			|| ((queue.queueFlags & vk.QueueFlags(vk.QueueFlagBits.video_decode)) != 0 && (video_props[i].videoCodecOperations & vk.VideoCodecOperationFlagsKHR(vk.VideoCodecOperationFlagBitsKHR.decode_h264)) != 0)
 	}
 	return has_graphics_and_present && has_h264_decode
 }
@@ -679,6 +679,24 @@ fn (ctx DeviceContext) get_queue(type QueueType) vk.Queue {
 	}
 }
 
+fn validation_supports_layer_settings() bool {
+	layer := c'VK_LAYER_KHRONOS_validation'
+	mut count := u32(0)
+	mut count_only := unsafe { &vk.ExtensionProperties(nil) }
+	if vk.enumerate_instance_extension_properties(layer, &count, mut count_only) != .success
+		|| count == 0 {
+		return false
+	}
+	mut extensions := []vk.ExtensionProperties{len: int(count)}
+	mut properties := unsafe { &vk.ExtensionProperties(extensions.data) }
+	if vk.enumerate_instance_extension_properties(layer, &count, mut properties) != .success {
+		return false
+	}
+	return extensions[..int(count)].any(unsafe {
+		cstring_to_vstring(&char(&it.extensionName[0])) == 'VK_EXT_layer_settings'
+	})
+}
+
 fn (mut ctx DeviceContext) initialize_vk_instance() bool {
 	if vk.initialize_loader() != vk.Result.success {
 		panic('Could not initialize Vulkan loader')
@@ -716,6 +734,18 @@ fn (mut ctx DeviceContext) initialize_vk_instance() bool {
 		active_instance_layers = [c'VK_LAYER_KHRONOS_validation']
 	}
 
+	mut configure_validation := false
+	$if windows {
+		requested_layers := os.getenv('VK_INSTANCE_LAYERS').split(';')
+		if active_instance_layers.len > 0 || 'VK_LAYER_KHRONOS_validation' in requested_layers {
+			configure_validation = validation_supports_layer_settings()
+		}
+		if configure_validation {
+			active_instance_layers = [c'VK_LAYER_KHRONOS_validation']
+			active_instance_extensions << vk.ext_layer_settings_extension_name
+		}
+	}
+
 	mut app_info := vk.ApplicationInfo{
 		pApplicationName: c'Example'
 		pEngineName:      c'Example'
@@ -731,6 +761,18 @@ fn (mut ctx DeviceContext) initialize_vk_instance() bool {
 		ppEnabledExtensionNames: &&u8(active_instance_extensions.data)
 	}
 	mut debug_utils_create_info := vk.DebugUtilsMessengerCreateInfoEXT{}
+	mut wrap_handles := vk.Bool32(vk._false)
+	mut wrap_setting := vk.LayerSettingEXT{
+		pLayerName:   c'VK_LAYER_KHRONOS_validation'
+		pSettingName: c'unique_handles'
+		type:         .bool32
+		valueCount:   1
+		pValues:      &wrap_handles
+	}
+	mut validation_settings := vk.LayerSettingsCreateInfoEXT{
+		settingCount: 1
+		pSettings:    &wrap_setting
+	}
 	$if debug ? {
 		debug_utils_create_info = vk.DebugUtilsMessengerCreateInfoEXT{
 			messageSeverity: vk.DebugUtilsMessageSeverityFlagsEXT(vk.DebugUtilsMessageSeverityFlagBitsEXT.error) | vk.DebugUtilsMessageSeverityFlagsEXT(vk.DebugUtilsMessageSeverityFlagBitsEXT.warning)
@@ -738,6 +780,12 @@ fn (mut ctx DeviceContext) initialize_vk_instance() bool {
 			pfnUserCallback: vulkan_debug_callback
 		}
 		instance_create_info.pNext = &debug_utils_create_info
+	}
+	if configure_validation {
+		// On Windows, wrapped video handles can trigger a driver fault during
+		// decode submission. Leave core and synchronization checks available.
+		validation_settings.pNext = instance_create_info.pNext
+		instance_create_info.pNext = &validation_settings
 	}
 	res := vk.create_instance(&instance_create_info, unsafe { nil }, &ctx.vk_instance)
 	if res != .success {
