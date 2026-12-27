@@ -20,8 +20,8 @@ and dependency setup.
 
 ```sh
 export V_C_ERROR_BUG_REPORT_DISABLED=1
-v -cc tcc -o /tmp/startup-probe windowing/probe
-v -cc tcc -o /tmp/startup-check tests/desktop/window_startup.v
+v -cc tcc -no-retry-compilation -o /tmp/startup-probe windowing/probe
+v -cc tcc -no-retry-compilation -o /tmp/startup-check tests/desktop/window_startup.v
 /tmp/startup-check /tmp/startup-probe /tmp/startup-logs
 ```
 

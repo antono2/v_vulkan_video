@@ -29,6 +29,10 @@ pointer handling, with stable and strict V3 regression coverage.
 The player uses the docking variant through its existing `antono2.imgui`
 import. The tested release is recorded in `compatibility.json`.
 
+VPM and CI use the docking `v0.4.0` tag from `v.mod`. Rebuild and replace
+the player and its native ImGui library together when upgrading to this release.
+[Docking migration guide](https://github.com/antono2/imgui/blob/v0.4.0/docs/migrating-0.4.0.md)
+
 ```sh
 v run scripts/build_linux.vsh
 ```
