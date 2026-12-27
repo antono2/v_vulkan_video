@@ -10,6 +10,8 @@ import time
 #flag -lX11
 #include <X11/Xlib.h>
 
+// Xlib defines Display as a typedef for its opaque _XDisplay struct.
+@[typedef]
 struct C.Display {}
 
 @[typedef]

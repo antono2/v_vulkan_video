@@ -248,7 +248,7 @@ jobs:
       - name: Verify the declared dependency graph
         run: v run source/v_vulkan_video/scripts/check_installed_deps.vsh --imgui-revision "${{ steps.compat.outputs.module_imgui }}"
       - name: Install native build dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential cmake libglfw3-dev libvulkan-dev libvulkan-volk-dev pkg-config mesa-vulkan-drivers xvfb
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake libglfw3-dev libvulkan-dev libvulkan-volk-dev pkg-config mesa-vulkan-drivers libx11-dev openbox xauth xvfb
       - name: Stage headers matching pinned Vulkan
         uses: antono2/vulkan/.github/actions/stage-vulkan-headers@0c2a5f832ea6792df3f34a6e1ef7390743162bd1
         with:
@@ -258,6 +258,8 @@ jobs:
         run: v run build_vimgui.vsh --linkage shared --glfw system
       - name: Build and test player with pinned V3 and TinyCC
         run: v run source/v_vulkan_video/scripts/ci_linux.vsh test-player v3
+      - name: Test bounded Linux window startup with TinyCC
+        run: v run source/v_vulkan_video/scripts/ci_linux.vsh window-startup
 
   linux-v-master:
     name: Advisory current V master and dependency masters

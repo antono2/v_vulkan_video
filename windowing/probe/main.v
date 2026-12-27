@@ -1,6 +1,8 @@
 // Exercises the same window constructor as the presentation path, without GPU/codec prerequisites.
 module main
 
+// Select the binding's Vulkan headers before GLFW adds the system include path.
+import antono2.vulkan as _
 import antono2.glfw
 import windowing
 

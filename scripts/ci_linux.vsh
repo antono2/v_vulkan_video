@@ -115,8 +115,9 @@ fn window_startup() ! {
 	probe := os.join_path(temporary, 'window-startup-probe')
 	check := os.join_path(temporary, 'window-startup-check')
 	logs := os.join_path(temporary, 'window-startup-logs')
-	compiler(['-cc', 'tcc', '-o', probe, 'windowing/probe'])!
-	compiler(['-cc', 'tcc', '-o', check, 'tests/desktop/window_startup.v'])!
+	flags := ['-cc', 'tcc', '-no-retry-compilation', '-o']
+	compiler([...flags, probe, 'windowing/probe'])!
+	compiler([...flags, check, 'tests/desktop/window_startup.v'])!
 	command([check, probe, logs])!
 }
 
