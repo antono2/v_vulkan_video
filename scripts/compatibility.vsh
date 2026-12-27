@@ -22,7 +22,7 @@ fn pin_value(pins map[string]json2.Any, key string) string {
 	return value.str()
 }
 
-fn resolve(root string, profile string, preview bool) !map[string]string {
+fn resolve(root string, profile string) !map[string]string {
 	pins := manifest(os.join_path(root, 'compatibility.json'))!
 	if (pins['schema_version'] or { json2.Any(0) }).int() != 1 {
 		return error('Unsupported compatibility schema_version')
@@ -41,7 +41,7 @@ fn resolve(root string, profile string, preview bool) !map[string]string {
 	mut outputs := map[string]string{}
 	for key, value in pins {
 		if key in ['v', 'vc', 'tcc', 'volk', 'generator'] || key.ends_with('_v')
-			|| key.ends_with('_vc') || key.ends_with('_tcc') || key == 'imgui_preview' {
+			|| key.ends_with('_vc') || key.ends_with('_tcc') {
 			commit := value.str()
 			if commit.len != 40 || !commit.bytes().all(it.is_digit() || (it >= `a` && it <= `f`)) {
 				return error('${key} must be an immutable Git commit')
@@ -69,11 +69,6 @@ fn resolve(root string, profile string, preview bool) !map[string]string {
 			return error('Invalid module pin: ${name}=${tag}')
 		}
 		outputs['module_' + name] = tag
-	}
-	if preview {
-		outputs['module_imgui'] = outputs['imgui_preview'] or {
-			return error('Docking preview requires an imgui_preview commit')
-		}
 	}
 	outputs['selected_v'] = match profile {
 		'stable' {
@@ -108,19 +103,14 @@ fn verify_modules(outputs map[string]string, modules string) ! {
 			continue
 		}
 		checkout := os.join_path(modules, 'antono2', key['module_'.len..])
-		ref := if tag.len == 40 && tag.bytes().all(it.is_hex_digit()) {
-			tag
-		} else {
-			'refs/tags/${tag}^{commit}'
-		}
-		if revision(checkout, 'HEAD')! != revision(checkout, ref)! {
+		if revision(checkout, 'HEAD')! != revision(checkout, 'refs/tags/${tag}^{commit}')! {
 			return error('Installed module does not match ${tag}: ${checkout}')
 		}
 	}
 }
 
 fn expect_invalid(root string, expected string) ! {
-	resolve(root, 'stable', false) or {
+	resolve(root, 'stable') or {
 		if !err.msg().contains(expected) {
 			return error('expected ${expected}, got ${err}')
 		}
@@ -132,11 +122,10 @@ fn expect_invalid(root string, expected string) ! {
 fn self_test(root string) ! {
 	pins := manifest(os.join_path(root, 'compatibility.json'))!
 	expected := if 'v' in pins { pin_value(pins, 'v') } else { pin_value(pins, 'v_release') }
-	assert resolve(root, 'stable', false)!['selected_v'] == expected
-	assert resolve(root, 'master', false)!['selected_v'] == 'master'
-	assert resolve(root, 'stable', true)!['module_imgui'] == pin_value(pins, 'imgui_preview')
+	assert resolve(root, 'stable')!['selected_v'] == expected
+	assert resolve(root, 'master')!['selected_v'] == 'master'
 	if 'v3_v' in pins {
-		assert resolve(root, 'v3', false)!['selected_v'] == pin_value(pins, 'v3_v')
+		assert resolve(root, 'v3')!['selected_v'] == pin_value(pins, 'v3_v')
 	}
 	work := os.join_path(os.temp_dir(), 'compatibility ${rand.uuid_v4()}')
 	os.mkdir(work)!
@@ -160,8 +149,6 @@ fn run_cli() ! {
 	parser.description('Validate and resolve tested build profiles.')
 	root := parser.string('root', 0, os.dir(@DIR), 'project root')
 	profile := parser.string('profile', 0, 'stable', 'stable, v3, or master')
-	preview := parser.bool('imgui-preview', 0, os.getenv('ANTONO2_IMGUI_PREVIEW') == '1',
-		'use the exact docking preview commit')
 	output_path := parser.string('github-output', 0, '', 'append pins to this GitHub output file')
 	key := parser.string('get', 0, '', 'print a single pin')
 	modules := parser.string('modules', 0, '', 'verify module checkouts in this directory')
@@ -177,7 +164,7 @@ fn run_cli() ! {
 		self_test(root)!
 		return
 	}
-	outputs := resolve(root, profile, preview)!
+	outputs := resolve(root, profile)!
 	if modules != '' {
 		verify_modules(outputs, modules)!
 	}

@@ -9,12 +9,11 @@
   "windows_v3_tcc": "c2f1eaf22973877b336b8064271d725aa15a420a",
   "volk": "e640c6ea6420bdaf6248e85f736ab0b99491ae58",
   "glfw": "3.4",
-  "imgui_preview": "a8228835ed1322ae7296a60dbee09719df3968da",
   "modules": {
     "memory": "v1.4.0",
     "glfw": "v2.0.1",
     "h264": "v2.0.1",
-    "imgui": "v0.3.2",
+    "imgui": "v0.4.0",
     "minimp4": "v2.0.0",
     "vulkan": "v3.2.2",
     "vkmemalloc": "v2.6.2"
