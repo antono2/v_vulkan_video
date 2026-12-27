@@ -29,6 +29,16 @@ pointer handling, with stable and strict V3 regression coverage.
 The player uses the docking variant through its existing `antono2.imgui`
 import. The tested release is recorded in `compatibility.json`.
 
+The preview CI builds use the exact ImGui #145 commit from `imgui_preview` in
+`compatibility.json`. The release manifest and fresh VPM setup still select the
+published ImGui tag. For a local preview build, install the released dependency
+graph in a separate module directory, then fetch and check out the preview
+commit in its `antono2/imgui` checkout. Run the Linux build with
+`--skip-install` so it builds the native library from that checkout. On Windows,
+pass the staged module directory to `scripts/build_windows.vsh --modules`.
+Rebuild and replace the player and native ImGui library together.
+[ImGui migration guide](https://github.com/antono2/imgui/blob/8899b956d592eb0c6987880344b7da4b71456eb5/docs/migrating-0.4.0.md)
+
 ```sh
 v run scripts/build_linux.vsh
 ```
