@@ -37,7 +37,7 @@ commit in its `antono2/imgui` checkout. Run the Linux build with
 `--skip-install` so it builds the native library from that checkout. On Windows,
 pass the staged module directory to `scripts/build_windows.vsh --modules`.
 Rebuild and replace the player and native ImGui library together.
-[ImGui migration guide](https://github.com/antono2/imgui/blob/8899b956d592eb0c6987880344b7da4b71456eb5/docs/migrating-0.4.0.md)
+[ImGui migration guide](https://github.com/antono2/imgui/blob/a8228835ed1322ae7296a60dbee09719df3968da/docs/migrating-0.4.0.md)
 
 ```sh
 v run scripts/build_linux.vsh
