@@ -229,10 +229,20 @@ fn (mut app VideoDecodeApp) initialize() bool {
 			type:            vk.DescriptorType.combined_image_sampler
 			descriptorCount: 1000
 		},
+		// ImGui uses separate font atlas images and linear/nearest samplers.
+		// The video pipeline still uses combined image samplers above.
+		vk.DescriptorPoolSize{
+			type:            vk.DescriptorType.sampled_image
+			descriptorCount: 8
+		},
+		vk.DescriptorPoolSize{
+			type:            vk.DescriptorType.sampler
+			descriptorCount: 2
+		},
 	]
 	descriptor_pool_ci := vk.DescriptorPoolCreateInfo{
 		flags:         vk.DescriptorPoolCreateFlags(vk.DescriptorPoolCreateFlagBits.free_descriptor_set)
-		maxSets:       100
+		maxSets:       110
 		poolSizeCount: u32(descriptor_pool_sizes.len)
 		pPoolSizes:    descriptor_pool_sizes.data
 	}
