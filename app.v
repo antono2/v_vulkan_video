@@ -406,8 +406,7 @@ fn (mut app VideoDecodeApp) run() {
 			panic('Could not begin graphics command buffer: ${res}')
 		}
 
-		// Record and submit the next Vulkan Video decode operation. The player
-		// signals its event once the decoded frame is ready for graphics work.
+		// The graphics queue copies the decoded image before rendering it.
 		app.video_player.update(time_elapsed_ns)
 		output_view := app.video_player.current_output_view()
 		mut image_info := vk.DescriptorImageInfo{

@@ -10,11 +10,10 @@ remain valid while commands are in flight.
 [`Decoder.initialize`](../../decoder_session.v#L8) asks the selected device for H.264
 capabilities and supported formats. Device selection has already
 [checked the stream's extent and reference limits](../../device_context.v#L526).
-Session setup confirms those values and allocates an aligned bitstream
-buffer, [creates a `VideoSessionKHR`](../../decoder_session.v#L125), queries its opaque memory requirements,
+Session setup confirms those values, [creates a `VideoSessionKHR`](../../decoder_session.v#L101), queries its opaque memory requirements,
 binds that memory and creates session parameters from SPS/PPS data. The
-alignment used for each upload slot comes from the queried minimum bitstream
-offset and size alignments. [`write_video_frame`](../../player_decode.v#L562) fills
+player allocates a separate aligned bitstream buffer for each upload slot.
+Each submission reads from offset zero. [`write_video_frame`](../../player_decode.v#L540) fills
 one slot with the next access unit and its slice offsets.
 
 The DPB stores reference pictures for later H.264 predictions. A picture that

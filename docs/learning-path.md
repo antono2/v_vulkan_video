@@ -71,10 +71,11 @@ the idea understandable without reading every Vulkan call.
 2. [`initialize_device`](../device_context.v#L154) selects graphics and H.264
    decode queues, queries the video profile and chooses a compatible format.
 3. [`Decoder.initialize`](../decoder_session.v#L8) creates the session,
-   bitstream buffer and DPB images. [`VideoPlayer.initialize`](../video_player.v#L626)
+   per-slot bitstream buffers and DPB images. [`VideoPlayer.initialize`](../video_player.v#L626)
    allocates the bounded output-image pool.
-4. [`update_decode_video`](../player_decode.v#L7) uploads an access unit, records
-   decode and copy commands and tags the copied output with display order.
+4. [`update_decode_video`](../player_decode.v#L8) uploads an access unit and records
+   decode commands. [`update`](../player_presentation.v#L112) submits the decode
+   and schedules the copy on the graphics queue.
 5. [`update_presentation`](../player_presentation.v#L73) chooses the next display-order
    image when its duration is due. [`VideoDecodeApp.run`](../app.v#L367) samples it
    and presents the swapchain image.
