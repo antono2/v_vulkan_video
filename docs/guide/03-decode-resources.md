@@ -21,7 +21,7 @@ is no longer needed as a reference may free a DPB slot even if its display
 time has not arrived. Conversely, a displayed picture may still be referenced
 by later decode operations. This is why the app copies decode results into a
 separate bounded pool of [`OutputImage`](../../video_player.v#L311) objects,
-[allocated after decoder setup](../../video_player.v#L846). The
+[allocated after decoder setup](../../video_player.v#L699). The
 graphics side samples that pool, not a DPB slot whose codec lifetime it does
 not control.
 
@@ -36,8 +36,8 @@ renumbers the current picture. For a long-term reference, the
 conversion and long-term limits.
 
 Progressive H.264 pictures still have separate top and bottom order counts.
-The [decode command](../../player_decode.v#L521) passes both to Vulkan, and
-the [DPB slot data](../../player_decode.v#L77) retains both for later references.
+The [decode command](../../player_decode.v#L535) passes both to Vulkan, and
+the [DPB slot data](../../player_decode.v#L79) retains both for later references.
 An MMCO 5 picture uses its original counts for the current decode, then
 [normalizes its stored reference](../../video_player.v#L173) for subsequent
 pictures.

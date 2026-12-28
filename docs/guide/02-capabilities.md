@@ -30,7 +30,7 @@ the enum value used in session parameters. The
 device's `maxLevelIdc`, and reports the required and supported levels before
 creating a session.
 
-The [SPS macroblock dimensions](../../mp4_parser.v#L143) supply the coded
+The [SPS macroblock dimensions](../../mp4_parser.v#L145) supply the coded
 extent, which can be larger than the visible image after H.264 cropping.
 The [session extent](../../decoder_session.v#L92) and
 [decode picture resources](../../player_decode.v#L469) use those coded

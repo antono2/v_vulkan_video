@@ -42,7 +42,7 @@ flowchart LR
 The application enters at [`main`](../main.v#L84). The drawing loop is
 [`VideoDecodeApp.run`](../app.v#L362), and GPU selection is in
 [`find_h264_decode_gpu_for_output_mode`](../device_context.v#L513).
-[`parse_mp4_data`](../mp4_parser.v#L252) reads the input,
+[`parse_mp4_data`](../mp4_parser.v#L254) reads the input,
 [`update_decode_video`](../player_decode.v#L8) records decode work and
 [`update_presentation`](../player_presentation.v#L74) manages output images.
 [`PlaybackTimeline`](../playback_timeline.v#L11) tracks media time. These are
@@ -66,7 +66,7 @@ the idea understandable without reading every Vulkan call.
 ## A route through one picture
 
 1. [`prepare`](../video_player.v#L579) calls the
-   [MP4 parser](../mp4_parser.v#L252), which rejects unsupported streams.
+   [MP4 parser](../mp4_parser.v#L254), which rejects unsupported streams.
    Its profile and dimensions inform GPU selection.
 2. [`initialize_device`](../device_context.v#L156) selects graphics and H.264
    decode queues, queries the video profile and chooses a compatible format.

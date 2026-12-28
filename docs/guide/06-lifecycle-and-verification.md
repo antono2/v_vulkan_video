@@ -57,7 +57,7 @@ MP4. The optional [NV12 readback](../../frame_readback.v#L49) and
 [comparison script](../../scripts/compare_nv12.vsh) test decoded bytes
 against FFmpeg in display order. This exposed custom H.264 scaling lists
 whose values were lost by the pinned parser; the player now
-[populates those lists](../../h264_parameter_sets.v#L77), and a
+[populates those lists](../../h264_parameter_sets.v#L78), and a
 [software test](../../video_player_test.v#L720) covers SPS and PPS examples.
 The four Linux GPU comparisons in
 [Platform Support](../../PLATFORM_SUPPORT.md#supported-media-and-failure-behavior)
