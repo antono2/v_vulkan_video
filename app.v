@@ -254,8 +254,6 @@ fn (mut app VideoDecodeApp) initialize() bool {
 	check_vk(vk.create_sampler(app.device_context.vk_device, &sampler_ci, unsafe { nil },
 		&app.sampler), 'Could not create video sampler')
 
-	// ImGui
-	// # IMGUI_CHECKVERSION();
 	_ := imgui.create_context(unsafe { nil })
 	imgui.style_colors_dark(unsafe { nil })
 	implot.create_context()
@@ -659,7 +657,6 @@ fn (mut app VideoDecodeApp) initialize_render_pass() {
 	vk_device := dev_ctx.vk_device
 
 	mut attachment := vk.AttachmentDescription{
-		// flags: vk.AttachmentDescriptionFlags(vk.AttachmentDescriptionFlagBits.may_alias)
 		format:         dev_ctx.swapchain.surface_format.format
 		samples:        vk.SampleCountFlagBits._1
 		loadOp:         vk.AttachmentLoadOp.clear
