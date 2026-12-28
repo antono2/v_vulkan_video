@@ -8,17 +8,17 @@ without reparsing the MP4.
 
 ## Trace ownership
 
-[`main`](../../main.v#L71) owns the `VideoDecodeApp` lifetime.
+[`main`](../../main.v#L84) owns the `VideoDecodeApp` lifetime.
 [`VideoDecodeApp.initialize`](../../app.v#L135) creates the window, instance,
 surface, compatible device, swapchain, descriptors, pipeline, ImGui backend
-and player resources. [`VideoDecodeApp.run`](../../app.v#L352) handles out-of-date
-swapchain results and calls [`recreate_swapchain`](../../app.v#L493), which waits
+and player resources. [`VideoDecodeApp.run`](../../app.v#L362) handles out-of-date
+swapchain results and calls [`recreate_swapchain`](../../app.v#L502), which waits
 for idle, releases per-frame resources, resizes and recreates the dependent
-resources. [`shutdown`](../../app.v#L542) waits for the device, releases player and
+resources. [`shutdown`](../../app.v#L551) waits for the device, releases player and
 graphics resources, then destroys the device, window and GLFW state.
 
 Input and capability failures during initialization use
-[`abort_initialization`](../../app.v#L595) and close the input file. Later Vulkan
+[`abort_initialization`](../../app.v#L604) and close the input file. Later Vulkan
 allocation or submission failures can still be fatal; the repository does not
 claim to recover from every partial GPU initialization. The precise support
 boundary is in [Supported media and failure behavior](../../PLATFORM_SUPPORT.md#supported-media-and-failure-behavior).
@@ -50,15 +50,15 @@ every parser or timing change, then use short media fixtures with B-frames,
 rotation and different color metadata on an actual decode-capable GPU.
 The [four-slice fixture](../../res/README.md#test-media) exercises access-unit
 assembly and picture-consistency checks; its
-[parser test](../../video_player_test.v#L504) runs without a GPU.
+[parser test](../../video_player_test.v#L526) runs without a GPU.
 The [reference-marking conformance streams](../../PLATFORM_SUPPORT.md#hardware-validation-checklist)
 exercise MMCO 5 and long-term operations on real hardware after remuxing to
-MP4. The optional [NV12 readback](../../frame_readback.v#L48) and
+MP4. The optional [NV12 readback](../../frame_readback.v#L49) and
 [comparison script](../../scripts/compare_nv12.vsh) test decoded bytes
 against FFmpeg in display order. This exposed custom H.264 scaling lists
 whose values were lost by the pinned parser; the player now
-[populates those lists](../../h264_parameter_sets.v#L77), and a
-[software test](../../video_player_test.v#L695) covers SPS and PPS examples.
+[populates those lists](../../h264_parameter_sets.v#L78), and a
+[software test](../../video_player_test.v#L720) covers SPS and PPS examples.
 The four Linux GPU comparisons in
 [Platform Support](../../PLATFORM_SUPPORT.md#supported-media-and-failure-behavior)
 matched byte for byte. A clean validation-layer run checks API use; pixel

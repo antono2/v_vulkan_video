@@ -46,7 +46,7 @@ fn (mut vp VideoPlayer) initialize_frame_readback() {
 	eprintln('Decoded NV12 readback enabled: ${vp.frame_readback_dir}')
 }
 
-fn (mut vp VideoPlayer) record_frame_readback(command_buffer vk.CommandBuffer, source_image vk.Image) {
+fn (mut vp VideoPlayer) record_frame_readback(command_buffer vk.CommandBuffer, source_image vk.Image, display_order int) {
 	if vp.frame_readback_dir == '' || vp.frame_readback_done {
 		return
 	}
@@ -87,14 +87,13 @@ fn (mut vp VideoPlayer) record_frame_readback(command_buffer vk.CommandBuffer, s
 		pRegions:       regions.data
 	}
 	vk.cmd_copy_image_to_buffer2(command_buffer, &copy_info)
-	family := vp.app.device_context.get_decoder_queue_family_index()
 	mut barrier := vk.BufferMemoryBarrier2{
 		srcStageMask:        vk.pipeline_stage_2_transfer_bit
 		srcAccessMask:       vk.access_2_transfer_write_bit
 		dstStageMask:        vk.pipeline_stage_2_host_bit
 		dstAccessMask:       vk.access_2_host_read_bit
-		srcQueueFamilyIndex: family
-		dstQueueFamilyIndex: family
+		srcQueueFamilyIndex: vk.queue_family_ignored
+		dstQueueFamilyIndex: vk.queue_family_ignored
 		buffer:              frame.buffer
 		offset:              0
 		size:                vk.whole_size
@@ -104,8 +103,8 @@ fn (mut vp VideoPlayer) record_frame_readback(command_buffer vk.CommandBuffer, s
 		pBufferMemoryBarriers:    &barrier
 	}
 	vk.cmd_pipeline_barrier2(command_buffer, &dependency)
-	frame.decode_index = vp.current_frame
-	frame.display_order = vp.decoder.video_data.frame_infos[vp.current_frame].display_order
+	frame.decode_index = vp.decode_operation.decoded_frame_index
+	frame.display_order = display_order
 	frame.pending = true
 }
 

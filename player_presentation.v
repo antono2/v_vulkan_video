@@ -109,7 +109,7 @@ fn (vp &VideoPlayer) current_output_view() vk.ImageView {
 	return vp.output_textures[vp.current_output_index].texture.view
 }
 
-fn (mut vp VideoPlayer) update(graphics_cmd_buffer vk.CommandBuffer, time_elapsed_ns i64) {
+fn (mut vp VideoPlayer) update(time_elapsed_ns i64) {
 	vp.decode_operation = DecoderVideoDecodeOperation{}
 	vp.render_serial++
 	$if debug {
@@ -134,7 +134,7 @@ fn (mut vp VideoPlayer) update(graphics_cmd_buffer vk.CommandBuffer, time_elapse
 		return
 	}
 
-	vp.update_decode_video() or {
+	output_index := vp.update_decode_video() or {
 		eprintln('Playback stopped: ${err}')
 		vp.is_stopped = true
 		return
@@ -146,45 +146,62 @@ fn (mut vp VideoPlayer) update(graphics_cmd_buffer vk.CommandBuffer, time_elapse
 	}
 	vp.update_presentation()
 
-	vk.cmd_wait_events(graphics_cmd_buffer, 1, &vp.event_video_player,
-		vk.PipelineStageFlags(vk.PipelineStageFlagBits.all_commands),
-		vk.PipelineStageFlags(vk.PipelineStageFlagBits.all_commands), 0, unsafe { nil }, 0,
-		unsafe { nil }, 0, unsafe { nil })
-	vk.cmd_reset_event(graphics_cmd_buffer, vp.event_video_player,
-		vk.PipelineStageFlags(vk.PipelineStageFlagBits.bottom_of_pipe))
-
 	// Finish recording the command buffer and submit
 	dev_ctx := vp.app.device_context
 	index_cur_swapchain := dev_ctx.swapchain.get_current_index()
 	command_buffer_info := vp.command_buffer_infos[index_cur_swapchain]
-	vk.end_command_buffer(command_buffer_info.graphics_command_buffer)
 
 	mut semaphore := command_buffer_info.sem_video_to_gfx
-	mut wait_stage := vk.PipelineStageFlags(vk.PipelineStageFlagBits.top_of_pipe)
-	mut sumbit_info_video := vk.SubmitInfo{
-		waitSemaphoreCount:   0
-		pWaitSemaphores:      unsafe { nil }
-		pWaitDstStageMask:    &wait_stage
-		commandBufferCount:   1
-		pCommandBuffers:      &command_buffer_info.video_command_buffer
-		signalSemaphoreCount: 1
-		pSignalSemaphores:    &semaphore
+	wait_stage := vk.PipelineStageFlags(vk.PipelineStageFlagBits.all_commands)
+	// The next decode can reference the same image, so it must wait for the
+	// previous graphics copy and its transition back to a video layout.
+	mut video_command := vk.CommandBufferSubmitInfo{
+		commandBuffer: command_buffer_info.video_command_buffer
 	}
-	upload_fence := vp.video_frames[vp.current_upload_index].in_flight_fence
-	res_video := vk.queue_submit(dev_ctx.get_queue(.video_decode), 1, &sumbit_info_video,
-		upload_fence)
+	mut video_signal := vk.SemaphoreSubmitInfo{
+		semaphore: semaphore
+		stageMask: vk.pipeline_stage_2_all_commands_bit
+	}
+	mut copy_wait := vk.SemaphoreSubmitInfo{
+		semaphore: vp.copy_to_decode
+		stageMask: vk.pipeline_stage_2_all_commands_bit
+	}
+	mut video_submit := vk.SubmitInfo2{
+		commandBufferInfoCount:   1
+		pCommandBufferInfos:      &video_command
+		signalSemaphoreInfoCount: 1
+		pSignalSemaphoreInfos:    &video_signal
+	}
+	if vp.copy_pending {
+		video_submit.waitSemaphoreInfoCount = 1
+		video_submit.pWaitSemaphoreInfos = &copy_wait
+	}
+	res_video := vk.queue_submit2(dev_ctx.get_queue(.video_decode), 1, &video_submit,
+		unsafe { nil })
 	check_vk(res_video, 'Could not submit Vulkan Video decode command')
 
-	mut sumbit_info_graphics := vk.SubmitInfo{
-		waitSemaphoreCount: 1
-		pWaitSemaphores:    &semaphore
-		pWaitDstStageMask:  &wait_stage
-		commandBufferCount: 1
-		pCommandBuffers:    &command_buffer_info.graphics_command_buffer
+	copy_buffer := command_buffer_info.graphics_command_buffer
+	check_vk(vk.reset_command_buffer(copy_buffer, 0), 'Could not reset copy command buffer')
+	check_vk(vk.begin_command_buffer(copy_buffer, &vk.CommandBufferBeginInfo{}),
+		'Could not begin copy command buffer')
+	vp.copy_decoded_frame_to_output(copy_buffer, output_index)
+	check_vk(vk.end_command_buffer(copy_buffer), 'Could not end copy command buffer')
+
+	submit_info_graphics := vk.SubmitInfo{
+		waitSemaphoreCount:   1
+		pWaitSemaphores:      &semaphore
+		pWaitDstStageMask:    &wait_stage
+		commandBufferCount:   1
+		pCommandBuffers:      &command_buffer_info.graphics_command_buffer
+		signalSemaphoreCount: 1
+		pSignalSemaphores:    &vp.copy_to_decode
 	}
-	res_graphics := vk.queue_submit(dev_ctx.get_queue(.graphics), 1, &sumbit_info_graphics,
-		unsafe { nil })
+	// A slot's bitstream and readback buffer are both reusable after the copy.
+	upload_fence := vp.video_frames[vp.current_upload_index].in_flight_fence
+	res_graphics := vk.queue_submit(dev_ctx.get_queue(.graphics), 1, &submit_info_graphics,
+		upload_fence)
 	check_vk(res_graphics, 'Could not submit decoded frame for graphics use')
+	vp.copy_pending = true
 	if vp.decode_finished {
 		vp.finish_frame_readback() or { panic('Could not save decoded frames: ${err}') }
 	}

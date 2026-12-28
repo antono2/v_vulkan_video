@@ -77,30 +77,6 @@ fn (mut d Decoder) initialize(mut app VideoDecodeApp) {
 		U64(aligned_frame_size).align_to(d.properties.caps.minBitstreamBufferSizeAlignment)
 	d.video_data.max_memory_frame_size_bytes = aligned_frame_size
 	video_decoder_queue_family_index := dev_ctx.get_decoder_queue_family_index()
-	buffer_size := d.video_data.max_memory_frame_size_bytes * num_memory_frames
-	buffer_ci := vk.BufferCreateInfo{
-		pNext:                 &d.settings.profile_list_info
-		flags:                 0
-		size:                  buffer_size
-		usage:                 vk.BufferUsageFlags(vk.BufferUsageFlagBits.video_decode_src)
-		sharingMode:           vk.SharingMode.exclusive
-		queueFamilyIndexCount: 0
-		pQueueFamilyIndices:   unsafe { nil }
-	}
-	res = app.device_context.memory_allocator.create_buffer_with_options(&buffer_ci, vkmem.AllocationOptions{
-		usage: .upload
-	}, &d.gpu_bitstream_buffer, mut d.gpu_bitstream_allocation)
-	if res != vk.Result.success {
-		panic('Could not create the Vulkan Video bitstream buffer: ${res}')
-	}
-	// Host visible
-	mut p_data := unsafe { nil }
-	// Use the same live allocator instance that created the allocation. dev_ctx
-	// was copied before create_buffer() updated the allocator's block table.
-	res = app.device_context.memory_allocator.map(mut d.gpu_bitstream_allocation, &p_data)
-	if res != vk.Result.success {
-		panic('Could not map the Vulkan Video bitstream buffer: ${res}')
-	}
 	if d.video_data.num_dpb_slots > d.properties.caps.maxDpbSlots {
 		panic('Video requires ${d.video_data.num_dpb_slots} DPB slots, but this device supports ${d.properties.caps.maxDpbSlots}')
 	}
@@ -202,29 +178,40 @@ fn (mut d Decoder) initialize(mut app VideoDecodeApp) {
 		}
 	}
 
-	d.prepare_decoded_picture_buffer(dev_ctx.vk_device, mut app.device_context.memory_allocator)
+	d.prepare_decoded_picture_buffer(dev_ctx.vk_device, mut app.device_context.memory_allocator,
+		[video_decoder_queue_family_index, dev_ctx.graphics_family]!)
 
 	d.info.memory_frames = []DecoderVideoMemoryFrameInfo{len: int(num_memory_frames), init: DecoderVideoMemoryFrameInfo{
 		data_frame_info:                           unsafe { nil }
 		gpu_bitstream_slice_mapped_memory_address: unsafe { nil }
 		decoding_frame_index:                      -1
 	}}
-	mut i := u64(0)
+	buffer_ci := vk.BufferCreateInfo{
+		pNext:       &d.settings.profile_list_info
+		size:        d.video_data.max_memory_frame_size_bytes
+		usage:       vk.BufferUsageFlags(vk.BufferUsageFlagBits.video_decode_src)
+		sharingMode: .exclusive
+	}
+	// Keep every submission at offset zero within its own bitstream buffer.
+	// This preserves the upload ring on drivers that misdecode nonzero offsets.
 	for mut frame in d.info.memory_frames {
+		res = app.device_context.memory_allocator.create_buffer_with_options(&buffer_ci,
+			vkmem.AllocationOptions{ usage: .upload }, &frame.gpu_bitstream_buffer,
+			mut frame.gpu_bitstream_allocation)
+		check_vk(res, 'Could not create the Vulkan Video bitstream buffer')
+		mut mapped := voidptr(unsafe { nil })
+		res = app.device_context.memory_allocator.map(mut frame.gpu_bitstream_allocation, &mapped)
+		check_vk(res, 'Could not map the Vulkan Video bitstream buffer')
 		frame.gpu_bitstream_capacity = d.video_data.max_memory_frame_size_bytes
-		frame.gpu_bitstream_offset = i * d.video_data.max_memory_frame_size_bytes
-		frame.gpu_bitstream_size = 0
-		frame.gpu_bitstream_slice_mapped_memory_address = unsafe {
-			byteptr(p_data) + frame.gpu_bitstream_offset
-		}
-		i++
+		frame.gpu_bitstream_slice_mapped_memory_address = unsafe { &u8(mapped) }
 	}
 	// Runtime sample uploads use absolute MP4 offsets. Do not perform an
 	// unrelated seek here that can turn an otherwise completed initialization
 	// into a fatal media-I/O panic.
 }
 
-fn (mut d Decoder) prepare_decoded_picture_buffer(device vk.Device, mut allocator vkmem.Allocator) {
+fn (mut d Decoder) prepare_decoded_picture_buffer(device vk.Device, mut allocator vkmem.Allocator,
+	queue_families [2]u32) {
 	// Allocate an image array to store decoded pictures in  -
 	// num_dpb_slots already includes one slot for the picture currently decoded.
 	//
@@ -234,7 +221,7 @@ fn (mut d Decoder) prepare_decoded_picture_buffer(device vk.Device, mut allocato
 	dpb_image_count := int(d.video_data.num_dpb_slots)
 	d.info.images_dpb = []DecoderDpbImage{len: dpb_image_count}
 
-	image_ci := vk.ImageCreateInfo{
+	mut image_ci := vk.ImageCreateInfo{
 		pNext:                 &d.settings.profile_list_info
 		flags:                 0
 		imageType:             vk.ImageType._2d
@@ -255,6 +242,11 @@ fn (mut d Decoder) prepare_decoded_picture_buffer(device vk.Device, mut allocato
 		initialLayout:         vk.ImageLayout.undefined
 	}
 
+	if d.properties.dpb_and_output_coincide && queue_families[0] != queue_families[1] {
+		image_ci.sharingMode = .concurrent
+		image_ci.queueFamilyIndexCount = 2
+		image_ci.pQueueFamilyIndices = unsafe { &queue_families[0] }
+	}
 	mut image_view_ci := vk.ImageViewCreateInfo{
 		flags:            0
 		image:            unsafe { nil }
@@ -314,8 +306,7 @@ fn (mut d Decoder) create_video_session_parameters(device vk.Device) {
 			video_scaling_list_pps[i].use_default_scaling_matrix_mask |= u16(pps.use_default_scaling_matrix_4x4_flag[j]) << j
 		}
 		for j in 0 .. pps.use_default_scaling_matrix_8x8_flag.len {
-			video_scaling_list_pps[i].use_default_scaling_matrix_mask |= u16(pps.use_default_scaling_matrix_8x8_flag[j]) << (
-				j + 6)
+			video_scaling_list_pps[i].use_default_scaling_matrix_mask |= u16(pps.use_default_scaling_matrix_8x8_flag[j]) << (j + 6)
 		}
 		mut list_idx := 0
 		mut el_idx := 0
@@ -392,7 +383,7 @@ fn (mut d Decoder) create_video_session_parameters(device vk.Device) {
 		sps := unsafe { &h264.SequenceParameterSet(&d.video_data.sps_bytes[sps_offset]) }
 
 		video_sequence_parameter_set[i] = vk.StdVideoH264SequenceParameterSet{
-			flags: vk.StdVideoH264SpsFlags{
+			flags:                                 vk.StdVideoH264SpsFlags{
 				constraint_set0_flag:                 sps.constraint_set0_flag
 				constraint_set1_flag:                 sps.constraint_set1_flag
 				constraint_set2_flag:                 sps.constraint_set2_flag
@@ -474,9 +465,9 @@ fn (mut d Decoder) create_video_session_parameters(device vk.Device) {
 
 		hrd := &sps.hrd
 		video_hrd_parameters[i] = vk.StdVideoH264HrdParameters{
-			cpb_cnt_minus1: u8(hrd.cpb_cnt_minus1)
-			bit_rate_scale: u8(hrd.bit_rate_scale)
-			cpb_size_scale: u8(hrd.cpb_size_scale)
+			cpb_cnt_minus1:                          u8(hrd.cpb_cnt_minus1)
+			bit_rate_scale:                          u8(hrd.bit_rate_scale)
+			cpb_size_scale:                          u8(hrd.cpb_size_scale)
 			// reserved1: u8(0)
 			// bit_rate_value_minus1: [u32(0)]
 			// cpb_size_value_minus1: [u32(0)]
@@ -502,8 +493,7 @@ fn (mut d Decoder) create_video_session_parameters(device vk.Device) {
 			video_scaling_list_sps[i].use_default_scaling_matrix_mask |= u16(sps.use_default_scaling_matrix_4x4_flag[j]) << j
 		}
 		for j in 0 .. sps.use_default_scaling_matrix_8x8_flag.len {
-			video_scaling_list_sps[i].use_default_scaling_matrix_mask |= u16(sps.use_default_scaling_matrix_8x8_flag[j]) << (
-				j + 6)
+			video_scaling_list_sps[i].use_default_scaling_matrix_mask |= u16(sps.use_default_scaling_matrix_8x8_flag[j]) << (j + 6)
 		}
 
 		mut list_idx := 0

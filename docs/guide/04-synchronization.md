@@ -6,49 +6,51 @@ chapter follows the synchronization path and the output-image reuse rule.
 
 ## Follow one submission
 
-[`update_decode_video`](../../player_decode.v#L90) waits on the fence for the
-bitstream upload slot it is about to reuse, then writes and flushes the encoded
-bytes. It records the video command buffer: prepare image layouts, begin and
-perform decode, copy the result to an output image and restore the source
-for later decode use. The output image is tagged with display order and placed
-in the ready queue.
+[`update_decode_video`](../../player_decode.v#L8) waits on the upload slot's
+fence before filling its mapped bitstream buffer. It flushes the encoded bytes,
+records the decode and tags the output with its display order. At a loop
+boundary, a separate session reset waits for the previous copy to finish.
 
-[the video queue submission](../../player_presentation.v#L173) sends that command buffer to
-the decode queue and signals a semaphore. It then submits a graphics command
-buffer that waits on the semaphore and transitions the copied image for
-fragment sampling. The app's render command buffer waits for the player's
-event before drawing from the selected output view. The swapchain also has
-its own [acquire](../../app.v#L371) and
-[render-complete](../../app.v#L476) semaphores, managed in
-[`VideoDecodeApp.run`](../../app.v#L352).
+[`VideoPlayer.update`](../../player_presentation.v#L112) submits the decode on
+the video queue. A semaphore makes the graphics queue wait for decoding before
+it copies the result to the display image. The copy restores the source layout,
+prepares the display image for sampling and signals a second semaphore. The
+next decode waits for that signal before reusing the reference image. The
+copy fence also protects host access to the slot's readback buffer.
+
+[`VideoDecodeApp.run`](../../app.v#L362) submits rendering on the same graphics
+queue after the copy. Swapchain acquisition and presentation use separate
+semaphores. The [acquire call](../../app.v#L381) passes the image-available
+semaphore and the graphics submission [signals render completion](../../app.v#L485).
 
 ```mermaid
 sequenceDiagram
     participant CPU
     participant Video as Video queue
     participant Graphics as Graphics queue
-    CPU->>CPU: Wait for upload-slot fence
-    CPU->>Video: Decode and copy to output image
-    Video-->>Graphics: Signal decode semaphore
-    Graphics->>Graphics: Transition output for shader read
-    Graphics-->>Graphics: Signal player event
-    Graphics->>Graphics: Sample image and render swapchain
+    CPU->>CPU: Wait for slot fence, write and flush bitstream
+    CPU->>Video: Submit decode
+    Video-->>Graphics: Signal decode completion
+    Graphics->>Graphics: Copy picture and transition layouts
+    Graphics-->>Video: Signal copy completion for next decode
+    Graphics-->>CPU: Signal upload-slot fence
+    Graphics->>Graphics: Sample display image and render swapchain
 ```
 
-Image barriers in [`video_decode_pre_barrier`](../../player_decode.v#L359) and
-[`copy_decoded_frame_to_output`](../../player_decode.v#L205) describe access and
-layout transitions. The semaphore orders work between queues. These solve
+Image barriers in [`video_decode_pre_barrier`](../../player_decode.v#L334) and
+[`copy_decoded_frame_to_output`](../../player_decode.v#L183) describe access and
+layout transitions. The semaphores order work between queues. These solve
 different problems: a layout name alone does not wait for a prior queue's
 writes, and a semaphore alone does not describe the next image layout.
 
 ## Retire rather than immediately recycle
 
 Presentation may replace the current output view while an earlier graphics
-submission still samples it. [`retire_current_output`](../../player_presentation.v#L29)
-marks that image for later reuse; [`reclaim_output_textures`](../../player_presentation.v#L14)
+submission still samples it. [`retire_current_output`](../../player_presentation.v#L30)
+marks that image for later reuse; [`reclaim_output_textures`](../../player_presentation.v#L15)
 returns it to the free pool only after enough later render submissions have
 begun. This design relies on the app's one fence per swapchain image and
-ordered graphics submissions. [Resize](../../app.v#L493) waits for the device to become idle
+ordered graphics submissions. [Resize](../../app.v#L502) waits for the device to become idle
 before rebuilding swapchain-dependent resources.
 
 **Invariant:** neither a mapped bitstream region nor an output image is

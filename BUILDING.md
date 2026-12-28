@@ -193,9 +193,8 @@ not introduce legacy Winsock declarations before V's Winsock2 headers.
 
 Windows unit tests, the MSVC build and the archive layout run in CI on a
 Windows Server 2022 runner. Startup and clean unsupported-device handling were
-also tested on a GeForce GTX 765M. Playback testing on a Vulkan Video-capable
-GPU is currently deferred; the hardware-dependent checks are tracked in
-`PLATFORM_SUPPORT.md`.
+also tested on a GeForce GTX 765M. For hardware playback checks on a supported
+GPU, follow [Windows playback qualification](docs/windows-playback.md).
 
 ## Shader regeneration
 

@@ -229,10 +229,20 @@ fn (mut app VideoDecodeApp) initialize() bool {
 			type:            vk.DescriptorType.combined_image_sampler
 			descriptorCount: 1000
 		},
+		// ImGui uses separate font atlas images and linear/nearest samplers.
+		// The video pipeline still uses combined image samplers above.
+		vk.DescriptorPoolSize{
+			type:            vk.DescriptorType.sampled_image
+			descriptorCount: 8
+		},
+		vk.DescriptorPoolSize{
+			type:            vk.DescriptorType.sampler
+			descriptorCount: 2
+		},
 	]
 	descriptor_pool_ci := vk.DescriptorPoolCreateInfo{
 		flags:         vk.DescriptorPoolCreateFlags(vk.DescriptorPoolCreateFlagBits.free_descriptor_set)
-		maxSets:       100
+		maxSets:       110
 		poolSizeCount: u32(descriptor_pool_sizes.len)
 		pPoolSizes:    descriptor_pool_sizes.data
 	}
@@ -394,9 +404,8 @@ fn (mut app VideoDecodeApp) run() {
 			panic('Could not begin graphics command buffer: ${res}')
 		}
 
-		// Record and submit the next Vulkan Video decode operation. The player
-		// signals its event once the decoded frame is ready for graphics work.
-		app.video_player.update(frame.command_buffer, time_elapsed_ns)
+		// The graphics queue copies the decoded image before rendering it.
+		app.video_player.update(time_elapsed_ns)
 		output_view := app.video_player.current_output_view()
 		mut image_info := vk.DescriptorImageInfo{
 			imageView:   output_view

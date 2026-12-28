@@ -8,7 +8,7 @@ A normal Vulkan graphics driver does not necessarily provide Vulkan Video.
 | --- | --- | --- |
 | Ubuntu 24.04 LTS, x86-64, X11 | Tested | Playback, metadata rotation, colour conversion, looping, resize and shutdown tested on an NVIDIA GeForce GTX 1060. The same system's Intel HD Graphics 530 is enumerated by ANV but exposes no Vulkan Video extensions with Mesa 25.2.8. A relocatable binary ZIP is produced by `v run scripts/package_ubuntu24.vsh`. |
 | Other Linux distributions | Source-build target | Requires a Vulkan loader/driver with H.264 video decode, GLFW development files, a C/C++ toolchain and the V compiler. Wayland-native behavior has not yet been validated; XWayland may be used by GLFW depending on its build. |
-| Windows 10, x86-64 | Native build and unsupported-device startup tested | MSVC 19.50, Vulkan SDK 1.4.357, shared ImGui and bundled GLFW 3.4 build successfully. Startup and clean capability rejection were tested on a GeForce GTX 765M; that Kepler GPU exposes no Vulkan Video extensions. Playback still requires validation on supported Windows hardware before publishing a general binary. |
+| Windows x86-64 | Hardware playback tested on one configuration | The GeForce RTX 5060 with driver 610.88 passed [looping and decoded-frame comparisons](docs/windows-playback.md). The GeForce GTX 765M on Windows 10 cleanly rejected unsupported playback. |
 | macOS | Unsupported for video decode | The UI bindings can be built for macOS, but this application requires Vulkan Video H.264 decode. Do not treat a MoltenVK graphics-capable system as proof of Vulkan Video support. |
 
 Linux V3 has a required pinned CI job that builds the complete player with
@@ -63,21 +63,10 @@ request was rejected cleanly with an explanatory diagnostic and exit code 1;
 that is not a validation of distinct-mode playback. The player has no
 user-facing seek control, so seeking is not part of this regression claim.
 
-## TODO: Windows playback validation
+## Windows follow-up
 
-Further Windows testing is deferred until a machine with a Vulkan
-Video-capable GPU is available. The remaining Windows work is:
-
-- validate H.264 playback and timing over multiple loops;
-- resize and minimize repeatedly during active decoding;
-- validate rotated and non-rotated video metadata;
-- compare limited/full-range BT.601 and BT.709 colour with VLC;
-- test orderly window-close and Escape-key shutdown;
-- inspect Vulkan validation-layer output;
-- verify the generated ZIP on a Windows machine without build tools installed.
-
-The completed MSVC build and GTX 765M unsupported-device test do not satisfy
-these playback checks.
+See [Windows playback qualification](docs/windows-playback.md) for reproduction
+steps, validation settings, remaining coverage gaps and the heap growth TODO.
 
 ## Supported media and failure behavior
 

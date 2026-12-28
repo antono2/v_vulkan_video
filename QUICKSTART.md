@@ -94,8 +94,8 @@ check the selected video's compatibility using the packaged player:
 .\dist\vkvideo-windows-x64\v_vulkan_video.exe --list-gpus
 ```
 
-Windows compilation and unsupported-device diagnostics are tested; playback validation on a
-Vulkan-Video-capable Windows GPU remains a release TODO.
+Windows playback was tested on a GeForce RTX 5060. See the
+[hardware checks and limitations](docs/windows-playback.md) before comparing results.
 
 Setup places VPM's temporary checkouts on the same drive as the module directory.
 This avoids released VPM's cross-drive move failure when Windows temporary files
@@ -110,7 +110,7 @@ poison the next attempt.
 Use the stable V compiler for release builds. A source-built V master at
 `b99970bd438a7bdcdfbe38f74d9364db801d5439` also passed the Windows V3/MSVC
 build, software tests, help, GPU enumeration and package verification. CI checks
-both stable and current V packages. Windows hardware decoding remains unverified.
+both stable and current V packages.
 
 ## macOS
 
