@@ -35,10 +35,10 @@ reordered image can cause a burst of frames when it arrives.
 chooses a Vulkan YCbCr model from signaled matrix coefficients, with a
 resolution-based fallback when no description is present. The Vulkan sampler
 conversion uses the video's full or limited range. The app draws into an
-[`UNORM swapchain`](../../app.v#L230) so display-encoded YCbCr conversion is
+[`UNORM swapchain`](../../app.v#L217) so display-encoded YCbCr conversion is
 not encoded as sRGB a second time.
 
-[`video_render_transform`](../../app.v#L91) applies quarter-turn rotation and
+[`video_render_transform`](../../app.v#L79) applies quarter-turn rotation and
 letterboxing based on display dimensions. Those dimensions incorporate sample
 aspect ratio before rotation. The picture can therefore have a coded width,
 a display width and a window width that differ. Tests cover
