@@ -26,6 +26,17 @@ loop timing, minimize/restore and shutdown on the desktop.
 
 ## Results and limitations
 
+- Both V 0.5.2 and 0.5.3 passed the Windows package audit and all eight
+  software test files. The 0.5.2 executable imports `VCRUNTIME140.dll`
+  from the system. Include the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+  in the prerequisites for that ZIP. The 0.5.3 executable had no direct
+  dependency on this DLL.
+- The extracted 0.5.3 package matched 1,306 frames with validation enabled.
+  Alongside the two script fixtures, the extended run covered the rotated
+  default clip (737 frames), nonzero parameter ID (5) and multislice (24).
+  The 0.5.2 package launched via `run.bat` from a different working directory
+  with spaces, loaded the bundled GLFW and ImGui DLLs, displayed the rotated
+  sample upright at 125% scaling and exited cleanly on Escape and window close.
 - Both V 0.5.2 and 0.5.3 builds matched all 240 Elephants Dream frames and
   300 Big Buck Bunny 360p frames under validation. The latter also passed
   with all layers disabled. The comparison covers decoded pixels before
