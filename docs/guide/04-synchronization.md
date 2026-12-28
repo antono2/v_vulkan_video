@@ -18,9 +18,9 @@ the decode queue and signals a semaphore. It then submits a graphics command
 buffer that waits on the semaphore and transitions the copied image for
 fragment sampling. The app's render command buffer waits for the player's
 event before drawing from the selected output view. The swapchain also has
-its own [acquire](../../app.v#L386) and
-[render-complete](../../app.v#L480) semaphores, managed in
-[`VideoDecodeApp.run`](../../app.v#L367).
+its own [acquire](../../app.v#L371) and
+[render-complete](../../app.v#L476) semaphores, managed in
+[`VideoDecodeApp.run`](../../app.v#L352).
 
 ```mermaid
 sequenceDiagram
@@ -48,7 +48,7 @@ submission still samples it. [`retire_current_output`](../../player_presentation
 marks that image for later reuse; [`reclaim_output_textures`](../../player_presentation.v#L14)
 returns it to the free pool only after enough later render submissions have
 begun. This design relies on the app's one fence per swapchain image and
-ordered graphics submissions. [Resize](../../app.v#L504) waits for the device to become idle
+ordered graphics submissions. [Resize](../../app.v#L493) waits for the device to become idle
 before rebuilding swapchain-dependent resources.
 
 **Invariant:** neither a mapped bitstream region nor an output image is

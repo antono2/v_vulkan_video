@@ -7,12 +7,12 @@ The chosen MP4 may require a profile that another file does not.
 
 ## The selection path
 
-After parsing, [`VideoDecodeApp.initialize`](../../app.v#L147) obtains the stream's
+After parsing, [`VideoDecodeApp.initialize`](../../app.v#L135) obtains the stream's
 [decode requirements](../../video_player.v#L606): profile, level, coded extent,
 DPB slots and active references. It asks
 [`h264_decode_gpu_diagnostics_for_output_mode`](../../device_context.v#L419)
-for diagnostics for every GPU. [`--list-gpus`](../../app.v#L187) exposes those
-diagnostics to the user. A forced [`--gpu` index](../../app.v#L202) is checked
+for diagnostics for every GPU. [`--list-gpus`](../../app.v#L174) exposes those
+diagnostics to the user. A forced [`--gpu` index](../../app.v#L183) is checked
 against the same requirements; otherwise the first
 compatible device is chosen. Errors name the missing capability instead of
 assuming that a graphics-capable GPU can decode.

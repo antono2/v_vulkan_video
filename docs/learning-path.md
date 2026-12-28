@@ -40,7 +40,7 @@ flowchart LR
 ```
 
 The application enters at [`main`](../main.v#L71). The drawing loop is
-[`VideoDecodeApp.run`](../app.v#L367), and GPU selection is in
+[`VideoDecodeApp.run`](../app.v#L352), and GPU selection is in
 [`find_h264_decode_gpu_for_output_mode`](../device_context.v#L511).
 [`parse_mp4_data`](../mp4_parser.v#L252) reads the input,
 [`update_decode_video`](../player_decode.v#L7) records decode work and
@@ -76,7 +76,7 @@ the idea understandable without reading every Vulkan call.
 4. [`update_decode_video`](../player_decode.v#L7) uploads an access unit, records
    decode and copy commands and tags the copied output with display order.
 5. [`update_presentation`](../player_presentation.v#L73) chooses the next display-order
-   image when its duration is due. [`VideoDecodeApp.run`](../app.v#L367) samples it
+   image when its duration is due. [`VideoDecodeApp.run`](../app.v#L352) samples it
    and presents the swapchain image.
 
 The [queue submission trace](guide/04-synchronization.md#follow-one-submission)
