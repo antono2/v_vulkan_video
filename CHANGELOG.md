@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- Synchronize H.264 decode and graphics copies explicitly. Wait for the
-  previous copy before resetting the decode session at a loop boundary, and
-  wait for a copy to complete before reading its host-visible buffer.
-- Allocate an ImGui texture descriptor pool that meets the docking backend's
-  image and sampler requirements.
+- Give each upload slot its own mapped H.264 bitstream buffer. Wait for the
+  previous graphics copy before reusing a slot or resetting the decode session
+  at a loop boundary. Wait for the copy fence before reading back a frame.
+- Add sampled-image and sampler descriptors to the existing ImGui descriptor
+  pool for the docking backend.
+- Document the Visual C++ x64 Redistributable required by the Windows package
+  and provide a PowerShell helper for validating Vulkan Video playback.
