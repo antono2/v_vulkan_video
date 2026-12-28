@@ -9,7 +9,7 @@ remain valid while commands are in flight.
 
 [`Decoder.initialize`](../../decoder_session.v#L8) asks the selected device for H.264
 capabilities and supported formats. Device selection has already
-[checked the stream's extent and reference limits](../../device_context.v#L526).
+[checked the stream's extent and reference limits](../../device_context.v#L528).
 Session setup confirms those values, [creates a `VideoSessionKHR`](../../decoder_session.v#L101), queries its opaque memory requirements,
 binds that memory and creates session parameters from SPS/PPS data. The
 player allocates a separate aligned bitstream buffer for each upload slot.
@@ -21,30 +21,30 @@ is no longer needed as a reference may free a DPB slot even if its display
 time has not arrived. Conversely, a displayed picture may still be referenced
 by later decode operations. This is why the app copies decode results into a
 separate bounded pool of [`OutputImage`](../../video_player.v#L311) objects,
-[allocated after decoder setup](../../video_player.v#L849). The
+[allocated after decoder setup](../../video_player.v#L846). The
 graphics side samples that pool, not a DPB slot whose codec lifetime it does
 not control.
 
 The [DPB marking helper](../../video_player.v#L218) applies sliding-window
 marking and MMCO 1–6, including long-term indices. The player invokes it
-[after recording the decode](../../player_decode.v#L160), so the current
+[after recording the decode](../../player_decode.v#L164), so the current
 picture still sees the old references. MMCO 5 clears older references and
 renumbers the current picture. For a long-term reference, the
-[Vulkan slot information](../../player_decode.v#L476) carries its index in
+[Vulkan slot information](../../player_decode.v#L469) carries its index in
 `FrameNum` and sets `used_for_long_term_reference`. The
-[software marking test](../../video_player_test.v#L239) covers removal,
+[software marking test](../../video_player_test.v#L261) covers removal,
 conversion and long-term limits.
 
 Progressive H.264 pictures still have separate top and bottom order counts.
-The [decode command](../../player_decode.v#L107) passes both to Vulkan, and
-the [DPB slot data](../../player_decode.v#L75) retains both for later references.
+The [decode command](../../player_decode.v#L521) passes both to Vulkan, and
+the [DPB slot data](../../player_decode.v#L77) retains both for later references.
 An MMCO 5 picture uses its original counts for the current decode, then
 [normalizes its stored reference](../../video_player.v#L173) for subsequent
 pictures.
 
 In coincident mode, the copy source is the current DPB image. In distinct
 mode, the copy source is a separate decode-output image; the DPB remains
-reference storage. [`copy_decoded_frame_to_output`](../../player_decode.v#L205)
+reference storage. [`copy_decoded_frame_to_output`](../../player_decode.v#L183)
 selects the correct source and restores its decode layout after the copy.
 
 ```mermaid
@@ -73,5 +73,5 @@ Those rules are related but have different owners.
 For another project, calculate the bound from reorder depth, concurrent
 uploads and frames still sampled by graphics. A fixed pool is safe only if
 the producer pauses when no image is reusable. Here
-[the free-pool check](../../player_presentation.v#L128) pauses before
+[the free-pool check](../../player_presentation.v#L131) pauses before
 starting another decode.

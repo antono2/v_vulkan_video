@@ -18,9 +18,10 @@ prepares the display image for sampling and signals a second semaphore. The
 next decode waits for that signal before reusing the reference image. The
 copy fence also protects host access to the slot's readback buffer.
 
-[`VideoDecodeApp.run`](../../app.v#L364) submits rendering on the same graphics
+[`VideoDecodeApp.run`](../../app.v#L362) submits rendering on the same graphics
 queue after the copy. Swapchain acquisition and presentation use separate
-semaphores.
+semaphores. The [acquire call](../../app.v#L381) passes the image-available
+semaphore and the graphics submission [signals render completion](../../app.v#L485).
 
 ```mermaid
 sequenceDiagram
@@ -45,11 +46,11 @@ writes, and a semaphore alone does not describe the next image layout.
 ## Retire rather than immediately recycle
 
 Presentation may replace the current output view while an earlier graphics
-submission still samples it. [`retire_current_output`](../../player_presentation.v#L29)
-marks that image for later reuse; [`reclaim_output_textures`](../../player_presentation.v#L14)
+submission still samples it. [`retire_current_output`](../../player_presentation.v#L30)
+marks that image for later reuse; [`reclaim_output_textures`](../../player_presentation.v#L15)
 returns it to the free pool only after enough later render submissions have
 begun. This design relies on the app's one fence per swapchain image and
-ordered graphics submissions. [Resize](../../app.v#L504) waits for the device to become idle
+ordered graphics submissions. [Resize](../../app.v#L502) waits for the device to become idle
 before rebuilding swapchain-dependent resources.
 
 **Invariant:** neither a mapped bitstream region nor an output image is

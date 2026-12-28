@@ -33,7 +33,7 @@ unsupported-device path, not hardware decoding support.
 
 ## Current validation
 
-See [the October 9 follow-up](docs/validation-2026-10-09.md) for the 0.3.0-rc2
+See [the October 9 follow-up](docs/validation/validation-2026-10-09.md) for the 0.3.0-rc2
 release dependency graph and hardware regression. The dated results below
 retain their original compiler, dependency and platform scope.
 

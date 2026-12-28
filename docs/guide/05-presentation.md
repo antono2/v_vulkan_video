@@ -6,20 +6,20 @@ ratio and rotation metadata.
 
 ## Display order and time
 
-[`VideoPlayer.update_presentation`](../../player_presentation.v#L73) asks for the next
+[`VideoPlayer.update_presentation`](../../player_presentation.v#L74) asks for the next
 display-order image. It initially waits until enough reordered pictures are
 ready; then it advances only when the current duration is due and that next
 image exists. At end of stream it keeps the final picture visible while the
 next loop's early pictures are decoded. It resets decoder reference state for
 the next cycle rather than showing pictures in decode order.
 
-[`PlaybackTimeline`](../../playback_timeline.v#L10) accumulates elapsed nanoseconds,
+[`PlaybackTimeline`](../../playback_timeline.v#L11) accumulates elapsed nanoseconds,
 subtracts a picture's duration when the picture is presented and caps a long
-stall at 500 ms. Its tests cover [fixed](../../playback_timeline_test.v#L3)
-and [variable](../../playback_timeline_test.v#L15) rates,
-[missing next pictures](../../playback_timeline_test.v#L39),
-[stalls](../../playback_timeline_test.v#L28) and
-[reset](../../playback_timeline_test.v#L50). A project requiring
+stall at 500 ms. Its tests cover [fixed](../../playback_timeline_test.v#L4)
+and [variable](../../playback_timeline_test.v#L16) rates,
+[missing next pictures](../../playback_timeline_test.v#L40),
+[stalls](../../playback_timeline_test.v#L29) and
+[reset](../../playback_timeline_test.v#L51). A project requiring
 audio sync would need an explicit master clock and a policy for late pictures;
 this player has no audio path.
 
@@ -31,21 +31,21 @@ reordered image can cause a burst of frames when it arrives.
 
 [the MP4 track parse](../../mp4_parser.v#L304) stores the track matrix and
 [H.264 video usability metadata](../../mp4_parser.v#L379).
-[`ycbcr_model_for_video`](../../device_context.v#L348)
+[`ycbcr_model_for_video`](../../device_context.v#L352)
 chooses a Vulkan YCbCr model from signaled matrix coefficients, with a
 resolution-based fallback when no description is present. The Vulkan sampler
 conversion uses the video's full or limited range. The app draws into an
-[`UNORM swapchain`](../../app.v#L230) so display-encoded YCbCr conversion is
+[`UNORM swapchain`](../../app.v#L217) so display-encoded YCbCr conversion is
 not encoded as sRGB a second time.
 
-[`video_render_transform`](../../app.v#L91) applies quarter-turn rotation and
+[`video_render_transform`](../../app.v#L79) applies quarter-turn rotation and
 letterboxing based on display dimensions. Those dimensions incorporate sample
 aspect ratio before rotation. The picture can therefore have a coded width,
 a display width and a window width that differ. Tests cover
-[track matrices](../../video_player_test.v#L423),
-[sample aspect ratio](../../video_player_test.v#L378),
-[conversion choices](../../video_player_test.v#L395) and
-[portrait letterboxing](../../video_player_test.v#L657).
+[track matrices](../../video_player_test.v#L445),
+[sample aspect ratio](../../video_player_test.v#L400),
+[conversion choices](../../video_player_test.v#L417) and
+[portrait letterboxing](../../video_player_test.v#L679).
 
 ```mermaid
 flowchart LR

@@ -39,13 +39,13 @@ flowchart LR
     Render --> Swapchain[Present]
 ```
 
-The application enters at [`main`](../main.v#L71). The drawing loop is
-[`VideoDecodeApp.run`](../app.v#L367), and GPU selection is in
-[`find_h264_decode_gpu_for_output_mode`](../device_context.v#L511).
+The application enters at [`main`](../main.v#L84). The drawing loop is
+[`VideoDecodeApp.run`](../app.v#L362), and GPU selection is in
+[`find_h264_decode_gpu_for_output_mode`](../device_context.v#L513).
 [`parse_mp4_data`](../mp4_parser.v#L252) reads the input,
-[`update_decode_video`](../player_decode.v#L7) records decode work and
-[`update_presentation`](../player_presentation.v#L73) manages output images.
-[`PlaybackTimeline`](../playback_timeline.v#L10) tracks media time. These are
+[`update_decode_video`](../player_decode.v#L8) records decode work and
+[`update_presentation`](../player_presentation.v#L74) manages output images.
+[`PlaybackTimeline`](../playback_timeline.v#L11) tracks media time. These are
 source file responsibilities within one V package, not public modules.
 
 ## Read by decision
@@ -68,7 +68,7 @@ the idea understandable without reading every Vulkan call.
 1. [`prepare`](../video_player.v#L579) calls the
    [MP4 parser](../mp4_parser.v#L252), which rejects unsupported streams.
    Its profile and dimensions inform GPU selection.
-2. [`initialize_device`](../device_context.v#L154) selects graphics and H.264
+2. [`initialize_device`](../device_context.v#L156) selects graphics and H.264
    decode queues, queries the video profile and chooses a compatible format.
 3. [`Decoder.initialize`](../decoder_session.v#L8) creates the session,
    per-slot bitstream buffers and DPB images. [`VideoPlayer.initialize`](../video_player.v#L626)
@@ -76,8 +76,8 @@ the idea understandable without reading every Vulkan call.
 4. [`update_decode_video`](../player_decode.v#L8) uploads an access unit and records
    decode commands. [`update`](../player_presentation.v#L112) submits the decode
    and schedules the copy on the graphics queue.
-5. [`update_presentation`](../player_presentation.v#L73) chooses the next display-order
-   image when its duration is due. [`VideoDecodeApp.run`](../app.v#L367) samples it
+5. [`update_presentation`](../player_presentation.v#L74) chooses the next display-order
+   image when its duration is due. [`VideoDecodeApp.run`](../app.v#L362) samples it
    and presents the swapchain image.
 
 The [queue submission trace](guide/04-synchronization.md#follow-one-submission)
