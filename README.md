@@ -15,10 +15,14 @@ The Vulkan loader and installed GPU driver must expose H.264 Vulkan Video
 decode; an ordinary Vulkan graphics implementation is not sufficient.
 
 ## Run
-On Ubuntu 24.04 x86-64, download and extract the [release ZIP](https://github.com/antono2/v_vulkan_video/releases),
-then run `./v_vulkan_video` from the extracted directory. The bundled sample
-should open in a window and play on a loop. For other platforms or a source
-build, follow the [quick start](QUICKSTART.md).
+For Ubuntu 24.04 x86-64, download and extract `vkvideo-ubuntu24-amd64.zip` from the
+[v0.3.0-rc3 prerelease](https://github.com/antono2/v_vulkan_video/releases/tag/v0.3.0-rc3).
+The packaged player needs an X11 session or XWayland in a Wayland session,
+with `DISPLAY` set to a working X server. Run `./v_vulkan_video` from the
+extracted directory to play the bundled sample on a loop.
+
+For other platforms or a source build, follow the
+[quick start](QUICKSTART.md).
 
 
 ```sh
