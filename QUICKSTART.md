@@ -1,10 +1,15 @@
 # Quick start
 
 On Ubuntu 24.04 x86-64, download `vkvideo-ubuntu24-amd64.zip` from the
-[v0.3.0-rc3 prerelease](https://github.com/antono2/v_vulkan_video/releases/tag/v0.3.0-rc3).
+[v0.3.0 release](https://github.com/antono2/v_vulkan_video/releases/tag/v0.3.0).
 The bundled GLFW uses X11. Run the packaged player in an X11 session or a
 Wayland session with XWayland, with `DISPLAY` pointing to a working X server.
 Extract the ZIP and run `./v_vulkan_video` from the extracted directory.
+
+On Windows x64, download `vkvideo-windows-x64.zip` from the same release and
+extract the full archive. Install the
+[Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+if needed, then run `run.bat` from the extracted directory.
 
 For H.264 playback, the player also needs a system Vulkan loader and a GPU
 driver that supports Vulkan Video H.264 decoding. This applies to the packaged
