@@ -16,10 +16,14 @@ decode; an ordinary Vulkan graphics implementation is not sufficient.
 
 ## Run
 For Ubuntu 24.04 x86-64, download and extract `vkvideo-ubuntu24-amd64.zip` from the
-[v0.3.0-rc3 prerelease](https://github.com/antono2/v_vulkan_video/releases/tag/v0.3.0-rc3).
+[v0.3.0 release](https://github.com/antono2/v_vulkan_video/releases/tag/v0.3.0).
 The packaged player needs an X11 session or XWayland in a Wayland session,
 with `DISPLAY` set to a working X server. Run `./v_vulkan_video` from the
 extracted directory to play the bundled sample on a loop.
+
+On Windows x64, extract `vkvideo-windows-x64.zip` from the same release and
+open `run.bat`. The player requires the
+[Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 
 For other platforms or a source build, follow the
 [quick start](QUICKSTART.md).
